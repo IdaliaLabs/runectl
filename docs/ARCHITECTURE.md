@@ -596,6 +596,10 @@ block a run. Exit codes: `0` solved, `2` candidate awaiting approval, `3` exhaus
 `4` sandbox/infra failure, `5` provider failure after retries, `6` usage/config error.
 Forecloses any command that can hang a script waiting on a human.
 
+**Amended 2026-12-30 — `runectl writeup` added** to the command surface. It renders a run's
+trace as Markdown and calls no model, so it can state only what the trace recorded. A
+model-written summary was rejected for that reason.
+
 ### D5 — Provider layer: BYO keys, multi-provider with no default, non-streaming, retried
 
 Locked. Anthropic, OpenAI, and Google all ship with no "primary" — the product promise is
