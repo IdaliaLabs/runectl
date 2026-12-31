@@ -34,6 +34,10 @@ require Docker, a provider key, or network access. A change testable only agains
 daemon or live API indicates a misplaced seam: `DockerSandbox` is tested against a mocked
 client, and the adapters against their canonical `Message`/`Completion` shapes.
 
+One file is the exception: `tests/integration/test_docker_live.py` runs real containers and
+is skipped unless `RUNECTL_DOCKER_TESTS=1` is set. Run it after a change to
+`sandbox/docker.py` or `arena/Dockerfile`.
+
 | Directory | Contents |
 |---|---|
 | `tests/unit/` | One module's behavior, no subprocess |

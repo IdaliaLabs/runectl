@@ -5,7 +5,7 @@ for the first time — Google in the morning, OpenAI in the afternoon — and ei
 out between them. Those entries are under *Live verification* and are the most consequential
 part of this file.
 
-M0–M9 are built, typed and green: 481 tests passing, `mypy --strict` clean, `ruff` clean.
+M0–M9 are built, typed and green: 532 tests passing, `mypy --strict` clean, `ruff` clean.
 This file states what that does and does not cover, so that nothing here surprises a reader
 at run time.
 
@@ -44,12 +44,15 @@ at run time.
 | A cassette recorded with thinking off is never served to a thinking-on replay | `tests/unit/test_thinking.py::test_request_hash_differs_by_thinking_level` |
 | `runectl config`'s key-shaped-value rejection and round-trip | `tests/unit/test_thinking.py::test_user_config_round_trips_and_rejects_key_shaped_values` |
 | The TUI mounts, its launcher modal opens/composes/dismisses, a live run's events update the run table | `tests/integration/test_tui.py`, against a stub script standing in for `runectl run` |
-| Every registry row is internally coherent: provider valid, thinking flags consistent, prices positive, cache multiplier in range, a utility model resolvable per provider | `tests/unit/test_registry.py`, parametrized over all 37 rows |
+| Every registry row is internally coherent: provider valid, thinking flags consistent, prices positive, cache multiplier in range, a utility model resolvable per provider | `tests/unit/test_registry.py`, parametrized over every row |
 | `--thinking off` resolves to `low` with the clamp recorded on every think-by-default model, and stays `off` where it can be honored | `tests/unit/test_thinking.py`, including a sweep over every registry row |
 | Cached tokens leave `input_tokens` and land in `cache_read_tokens` on all three adapters; Gemini thinking tokens count as output; `cache_read_multiplier` applies per model | `tests/unit/test_cost_accounting.py` (fake usage objects, not mocks) |
 | The TUI splash shows by default, dismisses on any key, is suppressed under `--replay` and `splash=False`; a `cost.updated` event moves a row before it finishes; the timeline formats to the pane's real width; model dropdowns lead with each provider's cheapest | `tests/integration/test_tui.py` |
 | Run-wide `--approval` and `--max-cost` defaults resolve config → flag → built-in, in that precedence | `tests/unit/test_run_defaults.py` |
 | Every advertised CLI action has a TUI equivalent | `tests/unit/test_cli_tui_parity.py` |
+| Cut-off replies, refusals, silent replies and command timeouts are handled and explained to the model; budget exemptions; remote-target detection; `[service]` parsing | `tests/integration/test_loop_recovery.py` |
+| A writeup contains the working script and not the dead ends, and never overwrites a file | `tests/integration/test_writeup.py` |
+| A challenge service is reachable, its files are not, and both containers and the network are removed; both service bench cases are solvable | `tests/integration/test_docker_live.py`, against a real daemon, only with `RUNECTL_DOCKER_TESTS=1` |
 
 ## Live verification
 
@@ -215,8 +218,11 @@ Each of these needs a first smoke test before it is relied on.
   has run. The `docker load` / `docker pull` argument construction is tested against a
   stubbed `subprocess` but has never moved a real image. The daemon-down and image-missing
   paths were exercised by hand.
-- **Every registry row's price.** All 37 rows have been called for real (Google and OpenAI on
-  2026-09-13), so ids, endpoint support and thinking capability are observed facts rather
+- **The 14 registry rows added 2026-12-30.** Ids, prices and thinking support were read from
+  the providers' pages. None has been called. The Gemini 4 and newest OpenAI rows are held at
+  a `high` thinking ceiling until probed.
+- **Every other registry row's price.** Those 37 rows have been called for real (Google and
+  OpenAI on 2026-09-13), so ids, endpoint support and thinking capability are observed facts rather
   than documentation claims — and the observation corrected a dozen of them. Prices cannot be
   checked this way: a wrong price does not fail, it reports a wrong number. Each provider
   block in `providers/registry.py` carries the dated page it was read from. Those are the
@@ -291,11 +297,14 @@ continues. No flag with evidence beats a wrong flag (D15 §5).
 
 ## Known gaps
 
-**Context compaction triggers on message count, not tokens.**
-`ContextBuilder.maybe_compact` runs before every request and compacts once history passes
-`DEFAULT_MAX_HISTORY_MESSAGES` (40). That threshold stands in for a real per-provider token
-budget; a long run with large individual messages can still approach the context window
-before the count trips. Accurate tokenization is a later refinement.
+**Context compaction counts characters, not tokens.** `ContextBuilder.maybe_compact` runs
+before every request and compacts once history passes `DEFAULT_MAX_HISTORY_CHARS` (200,000,
+roughly 50,000-70,000 tokens). Until 2026-12-30 the trigger was 40 messages. The smallest
+registered context window is 128K tokens.
+
+**Challenge images are not shown to the model.** A picture reaches it only through tools:
+OCR, barcode decoding, metadata and carving. A challenge that needs a person's eye on a photo
+is out of reach.
 
 **`runectl bench` is a subcommand group, not a bare command.** It is `runectl bench run
 --suite ...`, which diverges from [`ARCHITECTURE.md`](ARCHITECTURE.md)'s D4 sketch.
@@ -305,7 +314,7 @@ before the count trips. Accurate tokenization is a later refinement.
 **Three categories cannot be measured in the gate.** Ten challenges are vendored or authored
 ([`../bench/README.md`](../bench/README.md)); the gated subset covers crypto, misc, rev,
 forensics and network, so a solve rate is no longer a statement about cryptography alone.
-`web` needs a live service the offline sandbox cannot host; `pwn` and `osint` are present but
+`web` has no case yet, though a local service can be hosted since 2026-12-30; `pwn` and `osint` are present but
 scored outside the gate (pwn: a local flag file the agent can read directly; osint: an answer
 in rotted live-internet state).
 
@@ -348,6 +357,11 @@ $0.38). The headline number understates it: the tool produced the correct flag i
 five challenges and held all four for approval, while the one it finalized was wrong. Both
 halves trace to D11's corroboration rule, which on this evidence cost four solves and
 prevented zero false flags. That is one run, not a mandate to change a locked decision.
+
+**Budgets do bind, and about half the blocks were wrong (2026-12-30).** The paragraph below
+covers three early suites. Four later runs contain 23 blocked steps, 11 of them useful
+commands; see D8's 2026-12-30 amendment in [`ARCHITECTURE.md`](ARCHITECTURE.md). The
+thresholds themselves are unchanged and still unmeasured.
 
 **Budgets remain unmeasured.** Zero steps have been blocked across any of the three suites —
 runs take 4–16 steps against limits of 60–80 — so the per-family and per-hypothesis budgets

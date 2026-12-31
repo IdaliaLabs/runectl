@@ -28,6 +28,7 @@ src/runectl/
         app.py          Typer root; wires subcommands; hosts `replay`, `index`, `tui`
         run_cmd.py      `runectl run` — resolves config, runs the loop, maps outcome to exit code
         trace_cmd.py    `runectl trace show`
+        writeup_cmd.py  `runectl writeup`: a run as Markdown, from the trace alone
         keys_cmd.py     `runectl keys set|list|rm`
         arena_cmd.py    `runectl arena build|status`
         flag_cmd.py     `runectl flag list` / `flag approve`
@@ -442,7 +443,7 @@ per_family = 4
 | `playbook` | string | ✓ | The category's real prompt content. Also part of the cacheable system prefix. |
 | `step_limit` | int | ✓ | Default max steps. Overridable per run with `--max-steps`. |
 | `network` | `"none"` or `"bridge"` | — (default `bridge`) | Default container network mode. Overridable with `--network`. |
-| `required_tools` | list[string] | — | Tools this category expects in the arena image. Documentation for now. |
+| `required_tools` | list[string] | — | Tools this category expects in the arena image. Listed to the model in the system prompt, so a tool that is not there is not looked for. |
 | `tactic_families` | table of name → regex | — | Semantic classification of a command into a family. A command matching none of them lands in `other`. |
 | `signal_low` | list[regex] | — | Output patterns that are explicitly *not* progress. |
 | `signal_high` | list[regex] | — | Output patterns worth pursuing. |
@@ -555,6 +556,13 @@ at real competitions. **Amended 2026-09-09:** `read_file` removed from the proto
 all three implementations — written in at M0, never called once; `put_inputs` gets files
 in, `exec`'s stdout is how the loop reads anything back out. An interface member with no
 caller is three bodies to keep correct for nothing.
+
+**Amended 2026-12-30 — a second container for a challenge's own service.** A challenge TOML
+may carry a `[service]` table. The server runs in its own container from the arena image,
+under the same posture, on a network created for the run, and the agent reaches it as
+`target`. Its files, usually including the flag, are never copied to the agent's container.
+One container per run made every server-side challenge either unrunnable or solvable with
+`cat`. The network is internal when the category's network is `none`.
 
 ### D3 — Trace storage: append-only JSONL as the source of truth, SQLite as a rebuildable index
 
@@ -674,6 +682,10 @@ a category demonstrably cannot be served by shell, argued here first. **Amended
 earned its place instead — D15's re-derivation has to re-run exactly what ran, which the
 tool arguments alone can't reconstruct for `run_gdb`/`search_flag`.
 
+**Amended 2026-12-30 — timeouts.** `long_running` allows 600 seconds (was 120) and
+`run_gdb` 120. A command stopped by its limit now says so in stderr; a bare exit 124 read as
+a crash. Output of a command that leaves a process in the background is kept; it was lost.
+
 ### D8 — Progress machinery: category-parameterized from day one
 
 Locked, and the crown jewel carried forward from the predecessor's one well-instrumented
@@ -687,6 +699,15 @@ no-progress counters that *block* a command once exceeded, plus a forced strateg
 after N no-progress steps or M consecutive errors). All thresholds live in the category
 TOML, never in code. Shared defaults apply equally to all eight categories on day one —
 no earner-first tuning (D14).
+
+**Amended 2026-12-30 — what a budget may block.** All 23 `budget.blocked` events in the
+recorded runs were read. Twelve were right: the same hand-written factoring loop again, or
+filler commands. Eleven were wrong: `pip install`, printing the challenge file, cropping an
+image, a flag search. Four changes follow. Families that
+name a tool (`script`, `inspect`, `strings`, `recon`, `write`, `other`) are never blocked as a
+whole. A family block lifts when a different family makes progress. Writing a file clears the
+misses of commands that run it. A command that writes a file and prints nothing is not a
+miss, and low-signal patterns apply only to output under 1,500 characters.
 
 ### D9 — Categories as data: one TOML per category, loaded at runtime
 
@@ -769,6 +790,15 @@ preserved-thinking history-editing check rejects. The summary now includes the t
 arguments (an assistant tool turn has empty text), the utility summarizer clamps thinking off
 so a think-by-default model cannot spend the summary budget on reasoning, and an empty summary
 falls back to the deterministic extraction rather than dropping history.
+
+**Amended 2026-12-30 — sizes, and no model on tool output.** The tool-output limit is 12,000
+characters (was 6,000) and the cut is always deterministic: head, salient middle lines, tail,
+and a note on how to page the rest. A paraphrased disassembly or hex dump was no use to the
+step that asked for it. Compaction triggers on 200,000 characters of history instead of 40
+messages, which fired on long runs of short messages and not on short runs of long ones.
+Replies may use 16,000 output tokens (was 4,096): in one exhausted run, 7 of 15 replies were
+cut off at the old limit. A cut-off reply never executes its partial tool call, and the model
+is told what happened.
 
 ### D13 — CLI-only, permanently: no server, no browser UI, ever — an in-terminal TUI is in bounds
 
@@ -869,6 +899,10 @@ and the submitted flag is stripped once. Also: `search_flag` dropped `-o` (it ha
 pattern, never the flag), anti-echo records arguments non-ASCII-faithfully, and under
 `--approval auto` an explicit `--flag-format` the flag fails now holds the candidate rather
 than finalizing it.
+
+**Amended 2026-12-30 — re-derivation time.** The re-run gets twice as long as the original
+command took, with a floor of 60 seconds. A flat 60 held a correct flag from any slower
+solver.
 
 ### D16 — Budgets measure step *waste*, not step count
 

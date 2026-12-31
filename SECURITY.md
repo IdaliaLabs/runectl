@@ -43,11 +43,12 @@ require a virtual machine between the container and the host.
 | Control | Detail |
 |---|---|
 | One container per run | Named for the run id, removed on stop; no state carries between runs |
+| Challenge service | A challenge with a `[service]` table gets a second container under the same limits, on a network created for the run and removed with it. The network has no route out when the category's network is `none` |
 | Non-root, verified | `USER ctf` in the image; the run refuses to start if `id -u` returns 0. The check exists because `arena ensure --from-file/--from-registry` allows an arbitrary image to become the arena |
 | `no-new-privileges` | Set as a `security_opt` |
 | Unprivileged | `privileged=False`; no added capabilities, no device or socket mounts |
 | Resource caps | 2 GB memory, 2 CPUs, 512 pids |
-| Network off where possible | `crypto` and `misc` run `network=none`. `web`, `pwn`, `rev`, `forensics`, `osint` and `network` default to `bridge` (2026-09-09) for remote targets and live lookups. Set per category, overridable with `--network` |
+| Network off where possible | `crypto` and `misc` run `network=none`. `web`, `pwn`, `rev`, `forensics`, `osint` and `network` default to `bridge` (2026-09-09) for remote targets and live lookups. Set per category, overridable with `--network`. An offline category is given `bridge` when the challenge description names a remote target; `--network none` prevents that |
 | No host mounts | Challenge files are copied in; the host filesystem is never bind-mounted |
 
 **Not applied:** no seccomp or AppArmor profile beyond Docker's default; no user-namespace

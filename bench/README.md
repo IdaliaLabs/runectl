@@ -64,6 +64,24 @@ anything — but read a failure there with that in mind. `easy-02` onward were c
 the property it lacks: **an answer that is self-evidently correct**, so a solver that has
 it knows it has it.
 
+## The service suite
+
+`bench/services/` holds two authored cases whose flag sits behind a server in its own
+container. They are a separate suite so that scores on `bench/practice` stay comparable
+with earlier runs.
+
+| | challenge | category | technique |
+|---|---|---|---|
+| svc-01 | quickfire | misc | script a 60-question timed conversation over TCP |
+| svc-02 | next-draw | crypto | recover a linear congruential generator from six outputs |
+
+```bash
+runectl bench run --suite bench/services --model <id>
+```
+
+Both were written by the authors of the solver, which makes a solve weaker evidence than one
+on a competition challenge. No `web` case exists yet.
+
 ## Rules for adding one
 
 1. **MIT or CC licensed, with the commit pinned** in `PROVENANCE.md` — or original
@@ -80,8 +98,9 @@ it knows it has it.
 4. **Prefer a self-verifiable answer.** Either it is readable English, or the sandbox can
    check it (`easy-04`'s closed form can be validated against its own brute force for
    small inputs).
-5. **No live services.** A challenge that needs a netcat listener, a Discord bot, or a web
-   server is not runnable in the offline sandbox and does not belong here yet.
+5. **No external services.** A challenge may ship its own server through a `[service]` table
+   (since 2026-12-30); the flag then lives in `service/` only. Anything that depends on a
+   host outside the sandbox does not belong here.
 
 ## Cases scored outside the gate
 

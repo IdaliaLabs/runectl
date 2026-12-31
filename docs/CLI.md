@@ -34,55 +34,77 @@ column. Rows are grouped by provider, cheapest first.
 
 | Model id | Provider | Context | Prompt cache | Thinking | `off` honored | $/1M in | $/1M out |
 |---|---|---|---|---|---|---|---|
+| `claude-haiku-5-5` | anthropic | 1M | ✓ 0.1x | to `max` | **no** | 0.10 | 0.50 |
 | `claude-haiku-4-5` | anthropic | 200K | ✓ 0.1x | — | n/a | 1.00 | 5.00 |
+| `claude-sonnet-5-6` | anthropic | 1M | ✓ 0.05x | to `max` | **no** | 2.00 | 10.00 |
+| `claude-sonnet-5-5` | anthropic | 1M | ✓ 0.05x | to `max` | **no** | 2.00 | 10.00 |
 | `claude-sonnet-5` | anthropic | 1M | ✓ 0.1x | to `max` | **no** | 2.00 | 10.00 |
 | `claude-sonnet-4-6` | anthropic | 1M | ✓ 0.1x | to `high` | yes | 3.00 | 15.00 |
+| `claude-opus-5-6` | anthropic | 1M | ✓ 0.05x | to `max` | **no** | 4.00 | 20.00 |
+| `claude-opus-5-5` | anthropic | 1M | ✓ 0.05x | to `max` | **no** | 4.00 | 20.00 |
 | `claude-opus-5` | anthropic | 1M | ✓ 0.1x | to `max` | **no** | 5.00 | 25.00 |
 | `claude-opus-4-8` | anthropic | 1M | ✓ 0.1x | to `max` | yes | 5.00 | 25.00 |
 | `claude-opus-4-7` | anthropic | 1M | ✓ 0.1x | to `max` | yes | 5.00 | 25.00 |
 | `claude-opus-4-6` | anthropic | 1M | ✓ 0.1x | to `high` | yes | 5.00 | 25.00 |
-| `claude-fable-5-1` | anthropic | 1M | ✓ 0.1x | to `max` | **no** | 10.00 | 50.00 |
+| `claude-fable-5-2` | anthropic | 1M | ✓ 0.025x | to `max` | **no** | 8.00 | 40.00 |
+| `claude-fable-5-1` | anthropic | 1M | ✓ 0.025x | to `max` | **no** | 10.00 | 50.00 |
 | `claude-fable-5` | anthropic | 1M | ✓ 0.1x | to `max` | **no** | 10.00 | 50.00 |
 | `gpt-5-nano` | openai | 400K | ✓ 0.1x | to `high` | **no** | 0.05 | 0.40 |
 | `gpt-4.1-nano` | openai | 1.05M | ✓ 0.25x | — | n/a | 0.10 | 0.40 |
+| `gpt-6-luna` | openai | 1.05M | ✓ 0.1x | to `high` | **no** | 0.10 | 0.50 |
 | `gpt-4o-mini` | openai | 128K | ✓ 0.5x | — | n/a | 0.15 | 0.60 |
-| `gpt-5.6-luna` ⚠️ | openai | 1.05M | ✓ 0.1x | — | n/a | 0.20 | 1.20 |
+| `gpt-5.6-luna` | openai | 1.05M | ✓ 0.1x | — | n/a | 0.20 | 1.20 |
 | `gpt-5.4-nano` | openai | 400K | ✓ 0.1x | — | n/a | 0.20 | 1.25 |
-| `gpt-5-mini` | openai | 400K | ✓ 0.1x | to `high` | **no** | 0.25 | 2.00 |
 | `gpt-4.1-mini` | openai | 1.05M | ✓ 0.25x | — | n/a | 0.40 | 1.60 |
+| `gpt-5-mini` | openai | 400K | ✓ 0.1x | to `high` | **no** | 0.25 | 2.00 |
 | `gpt-5.4-mini` | openai | 400K | ✓ 0.1x | — | n/a | 0.75 | 4.50 |
+| `gpt-6.1-terra` | openai | 1.05M | ✓ 0.05x | to `high` | **no** | 1.00 | 5.00 |
+| `gpt-4.1` | openai | 1.05M | ✓ 0.25x | — | n/a | 2.00 | 8.00 |
 | `gpt-5.1` | openai | 400K | ✓ 0.1x | to `high` | yes | 1.25 | 10.00 |
 | `gpt-5` | openai | 400K | ✓ 0.1x | to `high` | **no** | 1.25 | 10.00 |
-| `gpt-5.2` | openai | 400K | ✓ 0.1x | to `xhigh` | yes | 1.75 | 14.00 |
-| `gpt-4.1` | openai | 1.05M | ✓ 0.25x | — | n/a | 2.00 | 8.00 |
-| `gpt-5.6-terra` ⚠️ | openai | 1.05M | ✓ 0.1x | — | n/a | 2.00 | 12.00 |
+| `gpt-6.2-sol` | openai | 1.05M | ✓ 0.05x | to `high` | **no** | 2.00 | 10.00 |
 | `gpt-4o` | openai | 128K | ✓ 0.5x | — | n/a | 2.50 | 10.00 |
+| `gpt-5.6-terra` | openai | 1.05M | ✓ 0.1x | — | n/a | 2.00 | 12.00 |
+| `gpt-5.2` | openai | 400K | ✓ 0.1x | to `xhigh` | yes | 1.75 | 14.00 |
 | `gpt-5.4` | openai | 272K | ✓ 0.1x | — | n/a | 2.50 | 15.00 |
-| `gpt-5.6-sol` ⚠️ | openai | 1.05M | ✓ 0.1x | — | n/a | 4.00 | 20.00 |
+| `gpt-5.6-sol` | openai | 1.05M | ✓ 0.1x | — | n/a | 4.00 | 20.00 |
 | `gpt-5.5` | openai | 272K | ✓ 0.1x | — | n/a | 5.00 | 30.00 |
-| `gpt-6-astra` ⚠️ | openai | 1.05M | ✓ 0.1x | — | n/a | 10.00 | 50.00 |
+| `gpt-6.3-astra` | openai | 1.05M | ✓ 0.05x | to `high` | **no** | 8.00 | 40.00 |
+| `gpt-6-astra` | openai | 1.05M | ✓ 0.1x | — | n/a | 10.00 | 50.00 |
 | `gemini-2.5-flash-lite` ⚠️ | google | 1M | ✗ | to `high` | yes | 0.10 | 0.40 |
 | `gemini-3.1-flash-lite` | google | 1M | ✓ 0.1x | to `high` | **no** | 0.25 | 1.50 |
 | `gemini-3.5-flash-lite` | google | 1M | ✓ 0.1x | to `high` | **no** | 0.30 | 2.50 |
 | `gemini-2.5-flash` ⚠️ | google | 1M | ✗ | to `high` | **no** | 0.30 | 2.50 |
-| `gemini-3.8-flash` | google | 1M | ✓ 0.1x | to `high` | **no** | 0.75 | 3.75 |
-| `gemini-3.7-flash` | google | 1M | ✓ 0.1x | to `high` | **no** | 0.75 | 3.75 |
-| `gemini-3.6-flash` | google | 1M | ✓ 0.1x | to `high` | **no** | 0.75 | 3.75 |
-| `gemini-2.5-pro` ⚠️ | google | 1M | ✓ 0.1x | to `high` | **no** | 1.25 | 10.00 |
+| `gemini-4-hydrogen` | google | 1M | ✓ 0.05x | to `high` | **no** | 1.50 | 7.50 |
+| `gemini-helium` | google | 1M | ✓ 0.05x | to `high` | **no** | 1.50 | 7.50 |
+| `gemini-3.8-flash` | google | 1M | ✓ 0.1x | to `high` | **no** | 1.50 | 7.50 |
+| `gemini-3.7-flash` | google | 1M | ✓ 0.1x | to `high` | **no** | 1.50 | 7.50 |
+| `gemini-3.6-flash` | google | 1M | ✓ 0.1x | to `high` | **no** | 1.50 | 7.50 |
 | `gemini-3.5-flash` | google | 1M | ✓ 0.1x | to `high` | **no** | 1.50 | 9.00 |
+| `gemini-2.5-pro` ⚠️ | google | 1M | ✓ 0.1x | to `high` | **no** | 1.25 | 10.00 |
 | `gemini-3.1-pro-preview` | google | 1M | ✓ 0.1x | to `high` | **no** | 2.00 | 12.00 |
+| `gemini-4-neon` | google | 1M | ✓ 0.05x | to `high` | **no** | 3.00 | 15.00 |
+| `gemini-4-carbon` | google | 1M | ✓ 0.05x | to `high` | **no** | 4.00 | 20.00 |
 
-**⚠️ marks a retired model** — one `runectl` cannot actually use, for one of two reasons,
-both found by live probe on 2026-09-13 and both stated per-row in `models list`:
+**⚠️ marks a retired model** — one `runectl` cannot use. The reason is
+stated per-row in `models list`:
 
 - **Closed to new accounts** — the three `gemini-2.5-*` rows. The model exists and
   existing accounts can call it; a new key gets a 404. `models.list()` still returns all
   three, so only a real call settles availability.
-- **Rejects function tools** — `gpt-6-astra` and the three `gpt-5.6-*` rows. These answer
-  normally until a function tool is attached, which `v1/chat/completions` refuses to mix
-  with reasoning on these models at any setting, including omitting the setting. Every
-  `runectl` step sends tools, so the model is reachable and still unusable here. A move to
-  `v1/responses` would lift this.
+
+`gpt-6-astra` and the three `gpt-5.6-*` rows were retired on 2026-09-13 because
+`v1/chat/completions` refuses function tools on them. The adapter moved to `v1/responses`
+on 2026-09-16 and they work there.
+
+**Long prompts.** The four newest OpenAI rows bill a request above 272K input tokens at
+2x input and 1.5x output, and `claude-haiku-5-5` bills a request above 100K at 5x both.
+The ledger applies those rates; the table shows the base rate. History is compacted at
+200,000 characters, so a run rarely reaches either threshold.
+
+**Rows added 2026-12-30** (`claude-*-5-2`, `-5-5` and `-5-6`, `gpt-6.3-astra`,
+`gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna`, `gemini-4-*` and `gemini-helium`) come from
+the providers' published pages. None has been called live from `runectl`.
 
 Retired rows stay registered because whoever does have access can still name them
 explicitly, and because a specific reason beats an unknown-model error. They are never
@@ -107,12 +129,13 @@ cached input token costs 0.10x a fresh one on everything current, 0.25x on `gpt-
 0.50x on `gpt-4o*`. It is a per-model field (`cache_read_multiplier`), read per row by the
 cost ledger rather than applied as one constant.
 
-> **Pricing and availability snapshot.** Anthropic rows: checked 2026-09-11 against the
+> **Pricing and availability snapshot.** Rows added 2026-12-30 were read from each
+> provider's pricing page on that date, along with the `gemini-3.x-flash` rate that
+> applies from 2027-01-01. Older rows keep their earlier check dates. Anthropic rows: checked 2026-09-11 against the
 > published model table, prices unchanged since a live `client.models.list()` verification
 > on 2026-09-07. OpenAI rows: checked 2026-09-11 against
 > <https://developers.openai.com/api/docs/pricing>. Google rows: checked 2026-09-11
-> against <https://ai.google.dev/gemini-api/docs/pricing>; the three `gemini-3.x-flash`
-> rows are on a promotional rate through 2026-12-31 and revert to $1.50/$7.50 after.
+> against <https://ai.google.dev/gemini-api/docs/pricing>.
 >
 > This table has been wrong twice, both times in ways that silently corrupted cost
 > reports. The 2026-09-05 snapshot recorded Opus 5 at $15/$75 and Sonnet 5 at $3/$15, both
@@ -213,8 +236,7 @@ applied to the stable system prefix where the registry records support.
 
 ### The utility model
 
-Internal summarization — oversized tool output, history compaction — uses a separate,
-cheaper model through the same path into the same ledger. Default: the cheapest registered
+History compaction uses a separate, cheaper model through the same path into the same ledger. Default: the cheapest registered
 non-retired model of the same provider as `--model`. Override with `--utility-model <id>`;
 a model belonging to a different provider resolves that provider's key independently. There
 is no hardcoded utility model, and utility tokens appear in `cost.updated` events like any
@@ -244,6 +266,10 @@ on. A request the cassette does not contain raises rather than improvising.
 `ScriptedProvider` is the test-only sibling: a fixed list of hand-written `Completion`
 objects returned in order. With `StubSandbox`, it is why the whole test suite runs with no
 daemon and no spend.
+
+A cassette replays only against the code that recorded it: a change to the system prompt,
+the first message or `max_tokens` changes every hash. Cassettes recorded before 2026-12-30
+report a mismatch under `--check` for that reason.
 
 ### Writing an adapter
 
@@ -302,7 +328,7 @@ uv run runectl run --model gpt-5 --name "sanity" --category web --description ".
 | `--utility-model <id>` | cheapest non-retired model of `--model`'s provider | Model used for internal summarization calls. Its tokens land in the same cost ledger. |
 | `--api-key <str>` | — | Highest-precedence key source. `runectl keys set` or an environment variable is preferred. |
 | `--approval <gated\|strict\|auto>` | `gated`, or `[run] approval` from config | What a cleared candidate becomes. `gated`: auto-finalize only if re-derived in the sandbox and matching `--flag-format`; otherwise exit 2. `strict`: never auto-finalize. `auto`: finalize on plausibility and provenance alone. Provenance and decoy checks apply under all three. Corroboration is reported on every candidate and gates nothing (D11, amended 2026-09-08); the disconfirmation review that once ran alongside it was removed outright 2026-09-10 for the same reason (D11/D15). Validated against those three since 2026-09-10: anything else exits **6**. It previously fell through to `gated` silently, which relaxed the flag gate on a typo. |
-| `--network <none\|bridge>` | the category's value | Container network mode. `none` for offline categories. |
+| `--network <none\|bridge>` | the category's value | Container network mode. `none` for offline categories. With no flag, an offline category gets `bridge` when the description names a remote target (a URL, `nc HOST PORT` or `host.name:port`), and a line on stderr says so. |
 | `--max-steps <int>` | the category's `step_limit` | Hard step backstop for this run. |
 | `--max-cost <usd>` | `0.50`, or `[run] max_cost` from config | Hard spend ceiling for this run. `0` disables it. On reaching the ceiling the run emits `budget.exhausted` and ends at exit 3 (D19). |
 | `--record` | off | Record provider request/response pairs to `cassette.jsonl` so the run can be replayed at zero spend. |
@@ -330,6 +356,22 @@ therefore a unit that can be moved or vendored whole:
 `easy-03/files/enc.txt` regardless of where the command was issued. See
 `challenge_from_file` in `src/runectl/cli/run_cmd.py`, which also rejects a directory or a
 missing path with exit 6 rather than a traceback.
+
+A `[service]` table runs the challenge's own server in a second container:
+
+```toml
+[service]
+command = "python3 server.py"   # run from the service directory
+port = 9001
+dir = "service"                 # default; relative to the TOML file
+```
+
+The agent reaches it at `target:9001` and is told so in its first message. The service
+directory is copied to the service container only, so a flag kept there is not readable
+from the agent's shell. Both containers use the arena image under the same limits and share
+a network created for the run; under `network = "none"` that network has no route out. The
+run ends with exit 4 if the port does not open within 40 seconds, and the error includes
+the last lines the server printed. Both containers and the network are removed at the end.
 
 ### Output contract
 
@@ -402,6 +444,21 @@ Exits 6 if the run id doesn't exist.
 
 A run killed mid-flight leaves a torn final line. The reader stops at the last valid line
 and renders everything before it: a valid prefix, never a parse error about the tail.
+
+---
+
+## `runectl writeup`
+
+```bash
+uv run runectl writeup <run_id>
+uv run runectl writeup <run_id> -o writeup.md
+```
+
+Prints a Markdown writeup of a run: the challenge, the steps scored as progress with their
+commands and output, the final version of each script those steps ran, the flag and whether
+its command reproduced it. It is assembled from the trace, calls no model and costs nothing.
+An unsolved run gets the same document with the outcome stated. `-o` refuses to overwrite an
+existing file (exit 6).
 
 ---
 
@@ -520,15 +577,15 @@ claude-haiku-4-5	provider=anthropic	key=yes	thinking=no	ctx=200000	$1.00/$5.00 p
 claude-sonnet-5	provider=anthropic	key=yes	thinking=yes (max max)	ctx=1000000	$2.00/$10.00 per 1M
 gemini-3.1-flash-lite	provider=google	key=no	thinking=yes (max high)	ctx=1000000	$0.25/$1.50 per 1M
 gpt-5-nano	provider=openai	key=yes	thinking=yes (max high)	ctx=400000	$0.05/$0.40 per 1M
-gpt-5.6-luna	provider=openai	key=yes	thinking=no	ctx=1050000	$0.20/$1.20 per 1M [RETIRED — rejects function tools on v1/chat/completions]
+gpt-5.6-luna	provider=openai	key=yes	thinking=no	ctx=1050000	$0.20/$1.20 per 1M
 ...
 ```
 
-All 37 rows, grouped by provider and ordered cheapest first. `gpt-5-nano` at $0.05/$0.40
+All 51 rows, grouped by provider and ordered cheapest first. `gpt-5-nano` at $0.05/$0.40
 and `gemini-3.1-flash-lite` at $0.25/$1.50 are roughly two orders of magnitude cheaper per
 run than the flagship tiers.
 
-The `[RETIRED — ...]` marker flags the seven rows that are registered but unusable, each
+The `[RETIRED — ...]` marker flags the three rows that are registered but unusable, each
 with its reason. That marker is the only place the reason appears.
 
 ---
@@ -600,12 +657,13 @@ holds this table to the real CLI surface.
 | `k` | Keys — view presence, set, remove or check a provider key | `runectl keys set\|rm\|check` |
 | `a` | Arena — view image status, build / load-from-file / pull-from-registry | `runectl arena build\|ensure` |
 | `c` | Config — per-provider default model and thinking level | `runectl config set` |
-| `m` | Models — all 37 rows, key presence and pricing as a table | `runectl models list` |
+| `m` | Models — every row, key presence and pricing as a table | `runectl models list` |
 | `b` | Bench — compose and run a suite | `runectl bench run` |
 | `x` | Attach to the selected run's container | `runectl runs attach --exec` |
 | `X` | Kill a run this session launched, still in flight | sends the subprocess `SIGTERM` |
 | `i` | Rebuild the derived SQLite index | `runectl index rebuild` |
 | `R` | Replay-check the selected run at zero spend | `runectl replay <id> --check` |
+| `w` | Save a writeup of the selected run to `writeup-<run_id>.md` in the current directory | `runectl writeup <id> -o` |
 | `?` | Help overlay — what each element on the screen does, in plain language | — |
 
 Further keys on the main screen:
@@ -665,7 +723,7 @@ all button.
 
 The **model dropdown** in the launcher, bench and config screens lists every registered
 model cheapest-first within provider, with price in the label and a `· no key` marker where
-that provider has no key configured. Textual's `Select` searches as you type, so 37 entries
+that provider has no key configured. Textual's `Select` searches as you type, so 51 entries
 are navigable from a few characters of the id.
 
 A splash screen shows the mark and wordmark for about a second on launch and dismisses on

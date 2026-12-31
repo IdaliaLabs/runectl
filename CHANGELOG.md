@@ -7,6 +7,19 @@ minor versions — see [`docs/CLI.md`](docs/CLI.md)'s Stability note.
 ## [Unreleased]
 
 ### Added
+- **Local challenge services.** A `[service]` table in a challenge TOML runs the challenge's
+  server in a second container, reachable by the agent as `target`. Its files stay out of the
+  agent's container.
+- **`runectl writeup <run_id>`** prints a Markdown writeup built from the trace, with no model
+  call. `w` in the TUI saves one for the selected run.
+- **14 models**: Claude Fable 5.2, Opus 5.5 and 5.6, Sonnet 5.5 and 5.6, Haiku 5.5; GPT-6.3
+  Astra, 6.2 Sol, 6.1 Terra, 6 Luna; Gemini 4 Carbon, Neon and Hydrogen, Gemini Helium. Read
+  from the providers' pages, not called live. Long-prompt rates are priced where they apply.
+- **Arena tools**: rizin's Ghidra decompiler, PARI/GP, GMP-ECM, rockyou and dirb wordlists,
+  stegseek, tesseract, pngcheck, qpdf, PHP, Node.js, socat, patchelf, ropper, nasm, qemu-user,
+  32-bit libc, and Python packages for web and image work. **Rebuild with
+  `runectl arena build`.**
+- **`bench/services`**, two cases that need a live server.
 - **TUI main screen redesign.** Top bar with version and readiness (Docker, arena image,
   provider keys present); an empty state that is a readiness checklist; run list columns
   for status, challenge, category, model, cost and age, dropping on narrow terminals.
@@ -26,6 +39,18 @@ minor versions — see [`docs/CLI.md`](docs/CLI.md)'s Stability note.
   TUI Keys screen runs it after storing a key and has a Check all button.
 
 ### Changed
+- The model is told the flag format and which tools are installed. It was told neither.
+- Replies may use 16,000 output tokens (was 4,096); `long_running` commands 10 minutes (was
+  2); tool output shown to the model is 12,000 characters (was 6,000), cut without a model
+  call; history compacts at 200,000 characters instead of 40 messages.
+- Budgets no longer block plain shell and script use, lift when another approach makes
+  progress, and reset for a script that has been rewritten (D8 amendment).
+- An offline category gets network access when the description names a remote target.
+- Three replies in a row with no tool call end the run at exit 3; a provider refusal ends it
+  at exit 5.
+- Default Anthropic utility model is `claude-haiku-5-5`.
+- Cassettes recorded before this release no longer replay: the prompt they were hashed against
+  has changed.
 - The TUI category and outcome dropdowns are replaced by the `/` text filter.
 - Run header is two lines and includes the finalized flag.
 - A run with no outcome and a trace older than 10 minutes shows as interrupted instead of
@@ -33,6 +58,10 @@ minor versions — see [`docs/CLI.md`](docs/CLI.md)'s Stability note.
   its stderr.
 
 ### Fixed
+- A command that left a process in the background lost all its output.
+- A command stopped by its time limit looked like a crash; the result now says it was stopped.
+- A tool call cut off at the output limit could run half-written.
+- Re-derivation allowed a flat 60 seconds, so the flag from a slower solver was held.
 - **`runectl arena build` could not produce an image.** The pwndbg step failed against
   current upstream because its setup script must run from inside the checkout.
 - **`runectl --version` printed 0.1.3 on a 0.1.5 package.** `__version__` now comes from

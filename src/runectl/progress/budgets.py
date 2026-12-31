@@ -11,9 +11,10 @@ Exceeding either blocks the command before it runs, which is what makes this
 a budget rather than a warning. Thresholds come from the category TOML, never
 from this file (D8).
 
-Three limits on that, added 2026-12-30 after reading every `budget.blocked` event
-in the recorded runs. None of the blocks had stopped a dead idea; they had
-stopped `df -h`, `pip install` and the writing of a new factoring script:
+Three limits on that, added 2026-12-30 after reading all 23 `budget.blocked` events
+in the recorded runs. Twelve stopped a repeat (a hand-written factoring loop, filler
+commands). Eleven stopped useful work: `pip install`, reading the challenge file,
+cropping an image:
 
 - a family that names a tool rather than an idea (`script`, `inspect`) is never
   blocked as a whole, because blocking it takes away the shell, not a hypothesis;

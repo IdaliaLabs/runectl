@@ -10,9 +10,9 @@
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](pyproject.toml)
 [![Status: v0.1.5 alpha](https://img.shields.io/badge/status-v0.1.5%20alpha-8B6FF5.svg)](CHANGELOG.md)
-[![Tests: 481](https://img.shields.io/badge/tests-481%20·%20no%20key%20needed-6EE7A8.svg)](CONTRIBUTING.md)
+[![Tests: 532](https://img.shields.io/badge/tests-532%20·%20no%20key%20needed-6EE7A8.svg)](CONTRIBUTING.md)
 [![Bench: 6-7/10](https://img.shields.io/badge/bench-6%E2%80%937%2F10%20across%20runs-E8C16B.svg)](bench/results/README.md)
-[![Models: 37](https://img.shields.io/badge/models-37%20across%203%20providers-4FA8E8.svg)](docs/CLI.md)
+[![Models: 37](https://img.shields.io/badge/models-51%20across%203%20providers-4FA8E8.svg)](docs/CLI.md)
 
 </div>
 
@@ -67,7 +67,7 @@ footage. Reproduce it with `make demo`.
 ## Properties
 
 - **No default provider, no default model.** Anthropic, OpenAI and Google are first-class,
-  with **37 registered models**. `--model` is always required and resolved through an
+  with **51 registered models**. `--model` is always required and resolved through an
   explicit registry, never inferred from a string prefix.
 - **Append-only trace.** One JSONL event stream per run, flushed after each event. A run
   killed mid-flight leaves a valid, replayable prefix.
@@ -77,6 +77,11 @@ footage. Reproduce it with `make demo`.
 - **Flags require provenance.** A flag finalizes only if it appears verbatim in tool output
   the run observed and re-derives in the sandbox. An uncitable flag is rejected and the run
   continues.
+- **Challenges with a server run locally.** A `[service]` table in the challenge TOML starts
+  the challenge's own server in a second container. The agent reaches it over the network
+  and has no access to its files.
+- **Writeups come from the trace.** `runectl writeup <run_id>` prints the steps that made
+  progress, the final scripts and the flag as Markdown, with no model call.
 - **Triage cannot see challenge identity.** The one code path that runs before the first
   paid call receives neither the challenge name, its filenames, nor its description, so a
   fast path keyed to a specific challenge has nowhere to live.
@@ -222,22 +227,22 @@ uv run runectl replay <run_id> --check
 | `gpt-5-nano` | openai | $0.05 / $0.40 | cheapest model that drives the loop |
 | `gpt-5-mini` | openai | $0.25 / $2.00 | same loop, stronger reasoning |
 | `gemini-3.1-flash-lite` | google | $0.25 / $1.50 | cheapest Google row open to new accounts |
-| `claude-haiku-4-5` | anthropic | $1.00 / $5.00 | default utility/summarizer model |
+| `claude-haiku-5-5` | anthropic | $0.10 / $0.50 | default utility/summarizer model; 5x above 100K-token prompts |
 | `claude-sonnet-5` | anthropic | $2.00 / $10.00 | every published bench number here |
-| `claude-opus-5` | anthropic | $5.00 / $25.00 | hardest challenges |
+| `claude-opus-5-6` | anthropic | $4.00 / $20.00 | hardest challenges |
 
 ```bash
-uv run runectl models list     # all 37: price, context, thinking support, key presence
+uv run runectl models list     # all 51: price, context, thinking support, key presence
 ```
 
 Three registry facts:
 
-- **All three providers have been exercised live.** Every row was called for real on
-  2026-09-13, plus one full challenge run per provider.
+- **All three providers have been exercised live.** The 37 rows that existed on 2026-09-13
+  were each called for real, plus one full challenge run per provider. The 14 rows added on
+  2026-12-30 come from the providers' published pages and have not been called.
 - **Some rows are `[RETIRED]`.** A model can be registered, listed by its own provider, and
-  still unusable: the `gemini-2.5-*` rows are closed to new accounts, and four OpenAI rows
-  refuse function tools on the endpoint this adapter uses. They stay registered for accounts
-  that do have access and are never selected as a default.
+  still unusable: the `gemini-2.5-*` rows are closed to new accounts. They stay registered for
+  accounts that do have access and are never selected as a default.
 - **`--thinking off` is not always honorable.** Most current models think by default and
   some cannot be stopped. Where `off` cannot be honored, `runectl` requests the cheapest
   real level and records the clamp in the trace rather than letting an unreported provider
@@ -264,9 +269,10 @@ the cursor loads a run, and Enter loads it immediately.
 | `1`-`4` | Timeline / Thinking / Flags / Raw tabs |
 | `?` | Help, written for a first-time TUI and CTF user |
 | `q` | Quit |
-| `c` / `m` / `b` | Config defaults / browse 37 models / bench suite |
+| `c` / `m` / `b` | Config defaults / browse the model registry / bench suite |
 | `x` / `X` | Attach to a run's container / kill one launched this session |
 | `i` / `R` | Rebuild the SQLite index / replay-check a finished run |
+| `w` | Save a Markdown writeup of the selected run |
 | `r` | Refresh the run list and environment checks |
 | `ctrl+p` | Command palette: every action, searchable |
 
@@ -310,6 +316,7 @@ shows what was held and which check held it; `runectl flag approve` finalizes it
 ```
 runectl run --model <id> (--challenge <file> | --name <n> --category <c>) [--thinking <level>] [options]
 runectl trace show <run_id> [--format timeline|jsonl]
+runectl writeup <run_id> [-o <file>]  # Markdown writeup from the trace, no model call
 runectl replay <run_id> [--check]
 runectl keys set|list|rm|check <provider>
 runectl arena ensure|build|status
