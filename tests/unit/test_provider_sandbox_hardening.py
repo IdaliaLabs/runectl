@@ -204,8 +204,12 @@ def test_execute_run_rejects_a_retired_main_model(isolated_home: Path) -> None:
         execute_run(_challenge(), RunRequest(model=_retired_model_id()))
 
 
-def test_execute_run_rejects_a_retired_utility_model(isolated_home: Path) -> None:
-    with pytest.raises(UsageError):
+def test_execute_run_rejects_a_retired_utility_model(
+    isolated_home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("runectl.cli.run_cmd._preflight_arena", lambda: None)
+    monkeypatch.setattr("runectl.cli.run_cmd.resolve_key", lambda *_a, **_k: "test-key")
+    with pytest.raises(UsageError, match="utility-model"):
         execute_run(
             _challenge(),
             RunRequest(model=_working_model_id(), utility_model=_retired_model_id()),

@@ -1,4 +1,4 @@
-"""`runectl keys set|list|rm` (D5 §3.3)."""
+"""`runectl keys set|list|rm|check` (D5 §3.3)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,9 @@ from typing import cast, get_args
 
 import typer
 
-from runectl.providers.keys import list_keys, remove_key, set_key
+from runectl.errors import ProviderError, UsageError
+from runectl.providers.key_check import check_key
+from runectl.providers.keys import list_keys, remove_key, resolve_key, set_key
 from runectl.providers.registry import ProviderName
 
 app = typer.Typer(add_completion=False, help="Manage provider API keys.")
@@ -45,3 +47,35 @@ def list_cmd() -> None:
 def rm_cmd(provider: str) -> None:
     remove_key(_validate_provider(provider))
     typer.echo(f"removed key for {provider}")
+
+
+@app.command("check")
+def check_cmd(provider: str | None = typer.Argument(None)) -> None:
+    """Confirm the stored key is accepted by the provider, using a free model-listing
+    request. Exit 0 all valid, 6 any rejected (or a named provider has no key),
+    5 none rejected but any unreachable."""
+    if provider is not None:
+        targets: tuple[ProviderName, ...] = (_validate_provider(provider),)
+    else:
+        targets = tuple(cast(ProviderName, p) for p in _PROVIDERS)
+    rejected = unreachable = False
+    for name in targets:
+        try:
+            key = resolve_key(name)
+        except UsageError:
+            if provider is not None:
+                typer.echo(f"{name}: not set")
+                raise typer.Exit(code=UsageError.exit_code) from None
+            typer.echo(f"{name}: not set")
+            continue
+        result = check_key(name, key)
+        if result.kind == "valid":
+            typer.echo(f"{name}: valid")
+            continue
+        typer.echo(f"{name}: {result.kind} ({result.detail})")
+        rejected = rejected or result.kind == "rejected"
+        unreachable = unreachable or result.kind == "unreachable"
+    if rejected:
+        raise typer.Exit(code=UsageError.exit_code)
+    if unreachable:
+        raise typer.Exit(code=ProviderError.exit_code)

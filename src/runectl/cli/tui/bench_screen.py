@@ -1,10 +1,7 @@
-"""Run the capability benchmark from inside the TUI (`b`).
+"""Capability benchmark (`b`).
 
-Composes and runs the real `runectl bench run` in the foreground (suspending
-the TUI first) rather than reparsing its output into a widget: a bench run's
-own progress report is already meant to be read as a scrolling terminal
-stream, and the CLI doesn't emit it as structured events the way `run` does
-— there is nothing here to parse without inventing a second output format.
+Runs the real `runectl bench run` in the foreground with the TUI suspended;
+the bench report is a scrolling terminal stream with nothing structured to parse.
 """
 
 from __future__ import annotations
@@ -14,7 +11,7 @@ import sys
 from textual.app import ComposeResult
 from textual.containers import Horizontal, VerticalScroll
 from textual.screen import ModalScreen
-from textual.widgets import Button, Input, Select, Static
+from textual.widgets import Button, Input, Label, Select, Static
 
 from runectl.cli.tui.models import model_options, preferred_model
 from runectl.cli.tui.proc import run_foreground
@@ -26,12 +23,22 @@ class BenchScreen(ModalScreen[None]):
         align: center middle;
     }
     #bench-box {
-        width: 76;
-        height: auto;
-        border: heavy $primary;
-        padding: 1 2;
+        width: 84;
+        border: round $primary;
         background: $surface;
+        padding: 1 2;
+        max-width: 95%;
+        max-height: 95%;
+        height: auto;
     }
+    BenchScreen .title { text-style: bold; }
+    BenchScreen .hint { color: $text-muted; }
+    BenchScreen Horizontal { height: auto; }
+    BenchScreen Label { width: 24; }
+    BenchScreen Input, BenchScreen Select { width: 1fr; }
+    #bench-hint { margin: 1 0; }
+    #bench-footer { margin-top: 1; }
+    #bench-footer Button { margin-right: 1; width: auto; min-width: 10; }
     """
 
     BINDINGS = [("escape", "dismiss", "Close")]
@@ -41,13 +48,26 @@ class BenchScreen(ModalScreen[None]):
         preferred = preferred_model(options)
 
         with VerticalScroll(id="bench-box"):
-            yield Static("[b]Run the bench suite[/b] — output goes to your real terminal")
-            yield Input(value="bench/practice", id="suite")
-            yield Select(options, value=preferred, id="model", allow_blank=False)
-            yield Input(value="0", placeholder="max total cost, USD (0 disables)", id="max-total-cost")
+            yield Static("Bench suite", classes="title")
+            yield Static(
+                "Output goes to the terminal; the TUI resumes afterwards.",
+                classes="hint",
+                id="bench-hint",
+            )
             with Horizontal():
-                yield Button("Run", id="run", variant="primary")
-                yield Button("Close", id="close")
+                yield Label("Suite path")
+                yield Input(value="bench/practice", id="suite", compact=True)
+            with Horizontal():
+                yield Label("Model")
+                yield Select(options, value=preferred, id="model", allow_blank=False, compact=True)
+            with Horizontal():
+                yield Label("Max total cost (USD)")
+                yield Input(
+                    value="0", placeholder="0 disables the limit", id="max-total-cost", compact=True
+                )
+            with Horizontal(id="bench-footer"):
+                yield Button("Run", id="run", variant="primary", compact=True)
+                yield Button("Close", id="close", compact=True)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         if event.button.id == "close":

@@ -1,7 +1,5 @@
-"""The command palette (`ctrl+p`, already bound by Textual) — every action the
-TUI has, searchable by name. Nothing here does anything itself; each entry
-just calls the matching `RunectlTUI.action_*` method, so this can never drift
-from what the keybindings already do."""
+"""The command palette (`ctrl+p`): every app action, searchable by name. Each
+entry calls the matching `RunectlTUI.action_*` method."""
 
 from __future__ import annotations
 
@@ -10,6 +8,8 @@ from textual.command import DiscoveryHit, Hit, Hits, Provider
 # (name, action method name, help text)
 _ACTIONS: tuple[tuple[str, str, str], ...] = (
     ("New run", "action_new_run", "Compose and launch a new challenge run"),
+    ("Filter runs", "action_filter", "Narrow the run list by name, category, model or outcome"),
+    ("Copy flag", "action_copy_flag", "Copy the selected run's flag (or its run id) to the clipboard"),
     ("Refresh runs", "action_refresh_runs", "Reload the run list from disk"),
     ("Manage API keys", "action_keys", "View, set, or remove a provider key"),
     ("Manage arena image", "action_arena", "Build, load, or pull the sandbox image"),

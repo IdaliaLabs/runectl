@@ -193,6 +193,7 @@ Precedence, highest first:
 uv run runectl keys set anthropic sk-ant-...   # keyring, or the 0600 file as fallback
 uv run runectl keys list                       # presence only, never values
 uv run runectl keys rm anthropic               # removes from both
+uv run runectl keys check                      # one model-listing request per provider, no spend
 ```
 
 If no key is found, `runectl run` exits **6** with a message naming all four options.
@@ -441,11 +442,29 @@ Requires the original run to have been recorded with `--record`; exits 6 otherwi
 uv run runectl keys set anthropic sk-ant-...
 uv run runectl keys list
 uv run runectl keys rm openai
+uv run runectl keys check [PROVIDER]
 ```
 
 `set` writes to the OS keyring, falling back to `~/.config/runectl/keys.json` at mode
 0600 if no keyring backend is available. `list` reports presence only — it never prints a
 key value. `rm` removes the key from both the keyring and the file.
+
+`check` confirms that the provider accepts a stored key without spending anything. It sends
+one model-listing request per provider (10 second timeout, no retries), with the key resolved
+through the same precedence as a run. Without `PROVIDER`, every provider is checked and those
+with no key print `not set` and are skipped. One line per provider:
+
+```
+openai: valid
+google: rejected (API key not valid)
+anthropic: unreachable (timeout)
+```
+
+| Exit | Meaning |
+|---|---|
+| 0 | every checked key is valid |
+| 5 | no key rejected, at least one provider unreachable (timeout, connection error, 5xx) |
+| 6 | at least one key rejected (401/403, or Google's invalid-key 400), or `PROVIDER` was named and has no key |
 
 Valid providers: `anthropic`, `openai`, `google`.
 
@@ -565,9 +584,10 @@ sandbox and no provider, and spends nothing regardless of what the original run 
 `StubSandbox`/`ScriptedProvider` — no Docker, no key — and opens directly into its
 playback, so the demo works on a clean checkout.
 
-Arena preflight on startup reports a missing image and points at `arena ensure`; it never
-builds one. D17's rule that a run must never start a 30-minute build implicitly applies to
-the TUI as well.
+The top bar reports readiness (Docker, the arena image, which provider keys are present),
+and an empty run list shows the same checks as a checklist. A missing or stale image is
+reported with a pointer to `a`; the TUI never builds one on its own. D17's rule that a run
+must never start a 30-minute build implicitly applies to the TUI as well.
 
 ### The rest of the CLI, one key away
 
@@ -577,7 +597,7 @@ holds this table to the real CLI surface.
 
 | Key | Opens | Same as |
 |---|---|---|
-| `k` | Keys — view presence, set, or remove a provider key | `runectl keys set\|rm` |
+| `k` | Keys — view presence, set, remove or check a provider key | `runectl keys set\|rm\|check` |
 | `a` | Arena — view image status, build / load-from-file / pull-from-registry | `runectl arena build\|ensure` |
 | `c` | Config — per-provider default model and thinking level | `runectl config set` |
 | `m` | Models — all 37 rows, key presence and pricing as a table | `runectl models list` |
@@ -588,17 +608,60 @@ holds this table to the real CLI surface.
 | `R` | Replay-check the selected run at zero spend | `runectl replay <id> --check` |
 | `?` | Help overlay — what each element on the screen does, in plain language | — |
 
-Two dropdowns above the run list filter it by category and outcome.
+Further keys on the main screen:
+
+| Key | Action |
+|---|---|
+| `n` | New run (launcher, below) |
+| `/` | Filter the run list: space-separated terms, ANDed, case-insensitive, matched against challenge, category, model and outcome. `Enter` keeps the filter and returns to the list; `Escape` clears it |
+| `y` | Copy the selected run's finalized flag, or its run id when it has none |
+| `1`-`4` | Timeline, Thinking, Flags, Raw tabs |
+| `r` | Refresh the run list and environment checks |
+| `q` | Quit |
+
+The footer shows `n`, `/`, `k`, `a`, `y`, `?` and `q`; all other bindings remain active and
+are listed in `?` and the palette. The category and outcome dropdowns were replaced by the
+`/` filter.
+
+### The new-run launcher
+
+| Field | Passed as |
+|---|---|
+| Name | `--name` |
+| Category | `--category` |
+| Description | `--description` (multi-line) |
+| Files | one `--file` per path; a directory attaches the files in it |
+| Flag format | `--flag-format` (regex) |
+| Model | `--model`. Lists non-retired models only, providers with a key first, the most recently used model preselected |
+
+The Advanced section holds thinking (`--thinking`), approval (`--approval`), max cost,
+max steps, record cassette and a challenge TOML path (`--challenge`). Record cassette is on
+by default in the TUI and adds `--record`, which `runectl replay --check` requires. The
+composed command is previewed shell-quoted before launch. When a challenge TOML is set,
+name, category, description, files and flag format are ignored.
 
 ### Reading the screen
 
-The **run list** on the left identifies each run by the tail of its id; the full id is 22
-columns, which at pane width pushed the model and cost columns off the edge. The **header
-line above the tabs** carries the selected run's full identity — challenge, category, model,
-thinking level, steps, cost so far, outcome, and the full run id for a `trace show`. It
-tracks a live run rather than filling in at the end. The **Flags tab** carries its
-pending-candidate count in the tab label, since a flag awaiting approval is the one item on
-the screen requiring action.
+The **top bar** shows the version and readiness: Docker, the arena image, and which
+provider keys are present. With no runs, the list area is a readiness checklist.
+
+The **run list** columns are status glyph, challenge name, category, model, cost and age;
+columns drop on narrow terminals. It has focus at start, moving the cursor loads a run, and
+`Enter` loads it immediately. Glyphs: `✓` solved, `?` candidate held for approval, `✗`
+exhausted, `!` error or failed to start, a spinner for running, `◌` interrupted. A run with
+no recorded outcome whose trace is older than 10 minutes shows as interrupted rather than
+running. A launch that fails before its first event becomes a failed-to-start row holding
+its stderr.
+
+The **run header** is two lines: identity (challenge, category, model, thinking level,
+steps, cost so far, outcome, run id) and the finalized flag. It tracks a live run rather
+than filling in at the end. The **Timeline** tab groups each step under a rule with its
+cost and shows multi-line commands and the first lines of output. The **Flags tab** carries
+its pending-candidate count in the tab label, since a flag awaiting approval is the one
+item on the screen requiring action.
+
+The **Keys** screen runs `keys check` automatically after a key is stored and has a Check
+all button.
 
 The **model dropdown** in the launcher, bench and config screens lists every registered
 model cheapest-first within provider, with price in the label and a `· no key` marker where

@@ -10,7 +10,7 @@
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](pyproject.toml)
 [![Status: v0.1.5 alpha](https://img.shields.io/badge/status-v0.1.5%20alpha-8B6FF5.svg)](CHANGELOG.md)
-[![Tests: 320](https://img.shields.io/badge/tests-320%20·%20no%20key%20needed-6EE7A8.svg)](CONTRIBUTING.md)
+[![Tests: 481](https://img.shields.io/badge/tests-481%20·%20no%20key%20needed-6EE7A8.svg)](CONTRIBUTING.md)
 [![Bench: 6-7/10](https://img.shields.io/badge/bench-6%E2%80%937%2F10%20across%20runs-E8C16B.svg)](bench/results/README.md)
 [![Models: 37](https://img.shields.io/badge/models-37%20across%203%20providers-4FA8E8.svg)](docs/CLI.md)
 
@@ -154,6 +154,7 @@ trace by the writer.
 ```bash
 uv run runectl keys set anthropic sk-ant-...
 uv run runectl keys list        # presence only, never values
+uv run runectl keys check       # one model-listing request per provider, no spend
 ```
 
 `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` / `GOOGLE_API_KEY` and `--api-key` also work.
@@ -247,21 +248,39 @@ Three registry facts:
 `runectl tui` is a control surface, not a viewer. Every advertised CLI action has a TUI
 equivalent.
 
+The main screen has a top bar (version, Docker, arena image, which provider keys are
+present), a run list on the left and a detail pane on the right. With no runs, the list
+area is a readiness checklist. Run list columns are status glyph, challenge, category,
+model, cost and age; columns drop on narrow terminals. The list has focus at start, moving
+the cursor loads a run, and Enter loads it immediately.
+
 | Key | Action |
 |---|---|
-| `n` | Compose and launch a run — model picker is cheapest-first, priced, searchable |
-| `k` / `a` / `c` / `m` / `b` | Keys / arena image / config defaults / browse 37 models / bench suite |
+| `n` | New run: name, category, description, files, flag format, model; thinking, approval, cost and step limits, cassette recording and a challenge TOML under Advanced |
+| `/` | Filter the run list (space-separated terms, ANDed, matched against challenge, category, model and outcome); `Escape` clears |
+| `k` | Keys: set or remove a provider key; checked automatically after storing, plus a Check all button |
+| `a` | Arena image |
+| `y` | Copy the selected run's flag, or its run id when it has none |
+| `1`-`4` | Timeline / Thinking / Flags / Raw tabs |
+| `?` | Help, written for a first-time TUI and CTF user |
+| `q` | Quit |
+| `c` / `m` / `b` | Config defaults / browse 37 models / bench suite |
 | `x` / `X` | Attach to a run's container / kill one launched this session |
 | `i` / `R` | Rebuild the SQLite index / replay-check a finished run |
-| `ctrl+p` | Command palette — every action, searchable |
-| `?` | Help, written for a first-time TUI and CTF user |
+| `r` | Refresh the run list and environment checks |
+| `ctrl+p` | Command palette: every action, searchable |
 
-![the runectl TUI at the end of a run: category and outcome filters over a run list on the left; on the right a run header line, Timeline/Thinking/Trace/Flags tabs, and a timeline showing two sandboxed commands, the candidate flag, its re-derivation, and exit 0](docs/demo/tui-screenshot.png)
+The footer shows `n`, `/`, `k`, `a`, `y`, `?` and `q`. The remaining bindings stay active
+and are listed in `?` and the command palette.
+
+![the runectl TUI at the end of a run: a top bar with the version; a run list with status, challenge, model, cost and age on the left; on the right a two-line run header showing the solved flag, Timeline/Thinking/Flags/Raw tabs, and a timeline grouped by step with each command, its output, the candidate flag, its re-derivation and the finalized decision](docs/demo/tui-screenshot.png)
 
 The same frame the GIF above ends on. Reading down the timeline: the agent's reasoning
 (`∴`), the command it ran (`→`), what came back (`←`), the candidate flag (`?`), the
 judge re-running the cited command (`↻`), and the finalize decision with the reason it was
-allowed.
+allowed. A run with no recorded outcome and a trace untouched for 10 minutes shows as
+interrupted; a launch that fails before its first event appears as a failed-to-start row
+holding its stderr.
 
 Every action composes and executes a real `runectl` command; nothing it does is reachable
 only through the interface.
@@ -292,7 +311,7 @@ shows what was held and which check held it; `runectl flag approve` finalizes it
 runectl run --model <id> (--challenge <file> | --name <n> --category <c>) [--thinking <level>] [options]
 runectl trace show <run_id> [--format timeline|jsonl]
 runectl replay <run_id> [--check]
-runectl keys set|list|rm <provider>
+runectl keys set|list|rm|check <provider>
 runectl arena ensure|build|status
 runectl index rebuild
 runectl flag list <run_id>           # pending candidates, as JSON lines

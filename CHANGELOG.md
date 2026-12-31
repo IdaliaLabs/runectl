@@ -4,6 +4,41 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Version
 [SemVer](https://semver.org/); `0.x` means the CLI contract can still change between
 minor versions — see [`docs/CLI.md`](docs/CLI.md)'s Stability note.
 
+## [Unreleased]
+
+### Added
+- **TUI main screen redesign.** Top bar with version and readiness (Docker, arena image,
+  provider keys present); an empty state that is a readiness checklist; run list columns
+  for status, challenge, category, model, cost and age, dropping on narrow terminals.
+  `/` filters the list, `y` copies the finalized flag (or the run id), `1`-`4` switch the
+  Timeline, Thinking, Flags and Raw tabs. The Timeline groups each step under a rule with
+  its cost and shows multi-line commands and the first lines of output. The footer shows
+  seven bindings; the rest remain active and are listed in `?` and the `ctrl+p` palette.
+- **New-run launcher redesign.** Fields for name, category, multi-line description, files
+  (paths or a directory, passed as `--file`), flag format and model; an Advanced section
+  for thinking, approval, max cost, max steps, cassette recording (on by default, adds
+  `--record`) and a challenge TOML path. The model list excludes retired models, lists
+  providers with a key first and preselects the most recently used model. The composed
+  command preview is shell-quoted.
+- **`runectl keys check [PROVIDER]`.** One authenticated model-listing request per
+  provider, no spend. Prints `valid`, `rejected (...)`, `unreachable (...)` or `not set`;
+  exits 0, 6 (any rejected, or a named provider with no key) or 5 (unreachable only). The
+  TUI Keys screen runs it after storing a key and has a Check all button.
+
+### Changed
+- The TUI category and outcome dropdowns are replaced by the `/` text filter.
+- Run header is two lines and includes the finalized flag.
+- A run with no outcome and a trace older than 10 minutes shows as interrupted instead of
+  running. A launch that fails before its first event becomes a failed-to-start row holding
+  its stderr.
+
+### Fixed
+- **`runectl arena build` could not produce an image.** The pwndbg step failed against
+  current upstream because its setup script must run from inside the checkout.
+- **`runectl --version` printed 0.1.3 on a 0.1.5 package.** `__version__` now comes from
+  installed package metadata.
+- One unit test required a running Docker daemon.
+
 ## [0.1.5] — 2026-09-13
 
 ### Fixed

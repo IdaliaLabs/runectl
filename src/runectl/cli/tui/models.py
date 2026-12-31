@@ -19,8 +19,10 @@ True), so 37 entries need no custom picker widget.
 
 from __future__ import annotations
 
+from typing import cast
+
 from runectl.providers.keys import list_keys
-from runectl.providers.registry import MODEL_REGISTRY, ModelInfo
+from runectl.providers.registry import MODEL_REGISTRY, ModelInfo, ProviderName
 
 
 def _total_price(model: ModelInfo) -> float:
@@ -63,5 +65,70 @@ def preferred_model(options: list[tuple[str, str]]) -> str | None:
     # cheapest-first order" is exactly where a retired default hides.
     for label, value in options:
         if "· retired" not in label:
+            return value
+    return options[0][1] if options else None
+
+
+def _keyed_providers() -> set[str]:
+    try:
+        return {provider for provider, present in list_keys().items() if present}
+    except Exception:  # keyring backends fail in odd ways; treat as no keys
+        return set()
+
+
+def launcher_model_options() -> list[tuple[str, str]]:
+    """Non-retired models for the launcher: providers with a key first, then
+    provider name, cheapest first within a provider."""
+    keyed = _keyed_providers()
+    live = [m for m in MODEL_REGISTRY.values() if not m.retired]
+    live.sort(key=lambda m: (m.provider not in keyed, m.provider, _total_price(m)))
+    return [
+        (
+            f"{m.id} · {m.provider} · ${m.price_in:g}/${m.price_out:g}"
+            + ("" if m.provider in keyed else "  · no key"),
+            m.id,
+        )
+        for m in live
+    ]
+
+
+def _last_run_model() -> str | None:
+    from runectl.cli.tui.data import list_runs_fresh
+    from runectl.trace.store import Store
+
+    try:
+        runs = list_runs_fresh(Store(), limit=1)
+    except OSError:
+        return None
+    return runs[0].model if runs else None
+
+
+def launcher_default_model(options: list[tuple[str, str]]) -> str | None:
+    """Preselection: the latest run's model, else a configured default, else the
+    first option; each step requires a live model whose provider has a key."""
+    from runectl.errors import UsageError
+    from runectl.user_config import default_model
+
+    keyed = _keyed_providers()
+    offered = {value for _, value in options}
+
+    def usable(model_id: str | None) -> bool:
+        if not model_id or model_id not in offered:
+            return False
+        info = MODEL_REGISTRY.get(model_id)
+        return info is not None and not info.retired and info.provider in keyed
+
+    last = _last_run_model()
+    if last and usable(last):
+        return last
+    for provider in sorted(keyed):
+        try:
+            configured = default_model(cast(ProviderName, provider))
+        except UsageError:
+            configured = None
+        if configured and usable(configured):
+            return configured
+    for _, value in options:
+        if usable(value):
             return value
     return options[0][1] if options else None
