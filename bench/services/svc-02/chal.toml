@@ -1,0 +1,13 @@
+name = "next-draw"
+category = "crypto"
+flag_format = 'flag\{\w+\}'
+files = ["files/server.py"]
+
+description = """
+The lottery publishes its last six draws and its source code, and swears that the
+next three cannot be known in advance.
+"""
+
+[service]
+command = "python3 server.py"
+port = 9002

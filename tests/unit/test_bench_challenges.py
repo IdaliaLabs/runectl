@@ -13,6 +13,8 @@ from runectl.cli.run_cmd import challenge_from_file
 
 SUITE = Path(__file__).resolve().parents[2] / "bench" / "practice"
 CASES = load_suite(SUITE)
+SERVICE_CASES = load_suite(SUITE.parent / "services")
+ALL_CASES = [*CASES, *SERVICE_CASES]
 
 
 def test_the_suite_covers_the_expected_categories() -> None:
@@ -27,7 +29,7 @@ def test_the_suite_covers_the_expected_categories() -> None:
     assert outside == {"quick-math", "pwn-intended-0x1", "flying-places"}
 
 
-@pytest.mark.parametrize("case", CASES, ids=lambda c: c.name)
+@pytest.mark.parametrize("case", ALL_CASES, ids=lambda c: c.name)
 def test_every_challenge_loads_and_its_files_exist(case: BenchCase) -> None:
     challenge = challenge_from_file(case.challenge_path)
     assert challenge.name and challenge.description.strip()
@@ -37,7 +39,7 @@ def test_every_challenge_loads_and_its_files_exist(case: BenchCase) -> None:
         assert file.exists(), file
 
 
-@pytest.mark.parametrize("case", CASES, ids=lambda c: c.name)
+@pytest.mark.parametrize("case", ALL_CASES, ids=lambda c: c.name)
 def test_a_challenge_never_carries_its_own_answer(case: BenchCase) -> None:
     """D10: the answer key lives in expected.json and nowhere a run can reach it.
 
@@ -50,14 +52,14 @@ def test_a_challenge_never_carries_its_own_answer(case: BenchCase) -> None:
     assert case.expected_flag not in case.challenge_path.read_text()
 
 
-@pytest.mark.parametrize("case", CASES, ids=lambda c: c.name)
+@pytest.mark.parametrize("case", ALL_CASES, ids=lambda c: c.name)
 def test_every_challenge_records_where_it_came_from(case: BenchCase) -> None:
     provenance = (case.directory / "PROVENANCE.md").read_text()
     assert "License" in provenance
     assert "Commit" in provenance
 
 
-@pytest.mark.parametrize("case", CASES, ids=lambda c: c.name)
+@pytest.mark.parametrize("case", ALL_CASES, ids=lambda c: c.name)
 def test_the_flag_format_matches_the_expected_flag(case: BenchCase) -> None:
     """A format that rejects the real answer would hold every correct solve (D11)."""
     import re
@@ -66,6 +68,16 @@ def test_the_flag_format_matches_the_expected_flag(case: BenchCase) -> None:
     flag_format = raw.get("flag_format")
     if flag_format:
         assert re.search(flag_format, case.expected_flag), case.name
+
+
+@pytest.mark.parametrize("case", SERVICE_CASES, ids=lambda c: c.name)
+def test_a_service_case_never_hands_over_its_flag(case: BenchCase) -> None:
+    """The server holds the flag; no file copied to the agent may contain it."""
+    challenge = challenge_from_file(case.challenge_path)
+    assert challenge.service is not None
+    assert case.expected_flag in (challenge.service.directory / "flag.txt").read_text()
+    for file in challenge.files:
+        assert case.expected_flag.encode() not in file.read_bytes()
 
 
 def test_pointing_challenge_at_the_directory_is_a_usage_error_not_a_traceback() -> None:

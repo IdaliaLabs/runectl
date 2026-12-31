@@ -1,0 +1,12 @@
+name = "quickfire"
+category = "misc"
+flag_format = 'flag\{\w+\}'
+
+description = """
+The quiz host asks sixty easy questions and does not wait around for the answers.
+Get through all of them.
+"""
+
+[service]
+command = "python3 server.py"
+port = 9001

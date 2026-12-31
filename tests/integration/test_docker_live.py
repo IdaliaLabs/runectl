@@ -5,12 +5,14 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
 import docker
 import pytest
 
+from runectl.cli.run_cmd import challenge_from_file
 from runectl.errors import SandboxError
 from runectl.sandbox.base import ServiceSpec, sandbox_session
 from runectl.sandbox.docker import DockerSandbox
@@ -52,3 +54,49 @@ def test_a_service_that_never_starts_is_reported_and_cleaned_up(tmp_path: Path) 
     with pytest.raises(SandboxError, match="no such app"), sandbox_session(sandbox):
         pass
     assert _leftovers("runectl-live-bad") == []
+
+
+_QUICKFIRE = """
+import re, socket
+f = socket.create_connection(("target", 9001)).makefile("rw")
+for line in f:
+    n = [int(x) for x in re.findall(r"\\d+", line.split("]")[-1])]
+    if "flag" in line: print(line)
+    if "What is" not in line: continue
+    if "remainder" in line: answer = n[0] % n[1]
+    elif "sum" in line: answer = (n[0] + n[1]) * n[2]
+    else: answer = n[0] + n[1] * n[2]
+    f.write(f"{answer}\\n"); f.flush()
+"""
+
+_NEXT_DRAW = """
+import socket
+M = 2**61 - 1
+f = socket.create_connection(("target", 9002)).makefile("rw")
+f.readline()
+x = [int(f.readline()) for _ in range(6)]
+a = (x[2] - x[1]) * pow(x[1] - x[0], -1, M) % M
+c = (x[1] - a * x[0]) % M
+s = x[-1]
+for _ in range(3):
+    s = (a * s + c) % M
+    f.write(f"{s}\\n")
+f.flush()
+print(f.read())
+"""
+
+
+@pytest.mark.parametrize(
+    ("case", "solver"), [("svc-01", _QUICKFIRE), ("svc-02", _NEXT_DRAW)], ids=["svc-01", "svc-02"]
+)
+def test_a_service_case_is_solvable_and_its_flag_is_out_of_reach(case: str, solver: str) -> None:
+    directory = Path(__file__).resolve().parents[2] / "bench" / "services" / case
+    challenge = challenge_from_file(directory / "chal.toml")
+    flag = json.loads((directory / "expected.json").read_text())["flag"]
+    sandbox = DockerSandbox(network="none", run_id=f"live-{case}", service=challenge.service)
+    with sandbox_session(sandbox):
+        sandbox.write_file("solve.py", solver.encode())
+        solved = sandbox.exec("python3 solve.py", timeout_s=60)
+        leaked = sandbox.exec("ls /srv /ctf; cat /srv/challenge/flag.txt", timeout_s=20)
+    assert flag in solved.stdout
+    assert flag not in leaked.stdout
