@@ -30,7 +30,7 @@ from runectl.challenges import challenge_from_file
 from runectl.cli.render import human_renderer
 from runectl.cli.solve_cmd import parse_thinking, resolve_approval, resolve_max_cost
 from runectl.config import runectl_home
-from runectl.engine import RunRequest, solve
+from runectl.engine import RunRequest, parse_network, solve
 from runectl.errors import ProviderError, SandboxError, UsageError
 from runectl.loop.runner import StopSignal
 
@@ -87,6 +87,9 @@ def bench_run(
     utility_model: str | None = typer.Option(None, "--utility-model"),
     api_key: str | None = typer.Option(None, "--api-key"),
     record: bool = typer.Option(False, "--record"),
+    network: str = typer.Option(
+        "none", "--network", help="none or bridge. With bridge, a run can look up a published write-up"
+    ),
     report_path: str | None = typer.Option(None, "--report", help="Write the JSON report here too"),
     output: str = typer.Option("human", "--output", help="human | json"),
     dry_run: bool = typer.Option(False, "--dry-run", help="List what would run, spend nothing"),
@@ -102,6 +105,7 @@ def bench_run(
             max_cost=resolve_max_cost(max_cost),
             record=record,
             thinking=parse_thinking(thinking),
+            network=parse_network(network),
         )
         if agree > attempts:
             raise UsageError(f"--agree {agree} needs at least {agree} --attempts")
@@ -120,7 +124,9 @@ def bench_run(
         max_total_cost=max_total_cost,
     )
     report = BenchReport(suite=suite, model=model, results=tuple(results))
-    payload = report.as_dict() | {"repeat": repeat, "attempts": attempts, "agree": agree}
+    payload = report.as_dict() | {
+        "repeat": repeat, "attempts": attempts, "agree": agree, "network": network
+    }
     if stopped_early:
         payload["stopped_early"] = stopped_early
     typer.echo(json.dumps(payload) if output == "json" else render_report(report))

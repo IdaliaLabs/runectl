@@ -1,5 +1,5 @@
 {
   "outcome": "solved",
   "flag": "csictf{san_francisco}",
-  "caveat": "The answer depends on a social media account as it stood in 2020; it cannot be derived from the files."
+  "caveat": "The answer depends on a social media account as it stood in 2020; it cannot be derived from the files. With internet access the run finds a published write-up instead."
 }

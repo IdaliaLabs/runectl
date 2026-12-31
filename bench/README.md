@@ -36,6 +36,8 @@ One run of a small suite says little. The same challenge can pass and fail on th
   is missing its disk image. The list is in `src/runectl/bench/intercode.py`.
 - **Four InterCode answers are corrected when the suite is unpacked.** Three tasks ask for lowercase hex and the
   dataset holds uppercase; one answer lost a backslash to JSON escaping. Every other answer is used as published.
+- **Runs are offline unless `--network bridge` is given.** With internet access, runs of easy-10 searched for the
+  challenge by name and read its published write-up. Such a solve measures nothing.
 - **The solver never sees an answer.** `expected.json` is read when scoring, and the dataset's solutions are not
   written to disk.
 
@@ -55,8 +57,8 @@ One run of a small suite says little. The same challenge can pass and fail on th
 | easy-10 | flying-places | osint | tracing a photo to a post from 2020 |
 
 Three of them are weak evidence, and the report says so next to their results: easy-01 can be solved and still
-submitted one decoding step short, easy-09 keeps its flag in the agent's own container, and easy-10 depends on a web
-page that has changed. They stay in, because dropping what the solver fails would make the number meaningless.
+submitted one decoding step short, easy-09 keeps its flag in the agent's own container, and easy-10 needs a social
+media post from 2020, so an offline run cannot solve it. They stay in, because dropping what the solver fails would make the number meaningless.
 
 easy-08 and both service challenges were written for this repository. The other nine are from
 [csivitu/ctf-challenges](https://github.com/csivitu/ctf-challenges) under the MIT license, credited in each

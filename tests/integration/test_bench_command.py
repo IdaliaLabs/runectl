@@ -28,6 +28,7 @@ def _fake_runs(behavior: dict[str, tuple[str, str | None, float]]):
     """Replace the executor with one returning scripted outcomes."""
 
     def fake(challenge, request, **_):  # type: ignore[no-untyped-def]
+        assert request.network == "none"  # online, a run finds the published write-up
         outcome, flag, cost = behavior.get(challenge.name, ("exhausted", None, 0.01))
         return RunResult(
             run_id=f"fake-{challenge.name}",
