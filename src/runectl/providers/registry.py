@@ -91,6 +91,14 @@ class ModelInfo(BaseModel):
     # fraction of `price_in`. Per-model because OpenAI's older families differ.
     cache_read_multiplier: float = 0.10
 
+    # Some models bill a long prompt at a higher rate, for the whole request.
+    # `long_prompt_over` is the input size (cached tokens included) above which
+    # that happens; 0 means one flat rate. Multipliers rather than a second price
+    # pair, so a replay that zeroes the prices zeroes these too.
+    long_prompt_over: int = 0
+    long_in_multiplier: float = 1.0
+    long_out_multiplier: float = 1.0
+
     # D20 — extended thinking. `thinking_style` selects how an adapter maps
     # the shared `ThinkingLevel` vocabulary onto that provider's own API;
     # `supports_thinking=False` makes `thinking_style` irrelevant ("none").
@@ -140,9 +148,57 @@ MODEL_REGISTRY: dict[str, ModelInfo] = {
     #
     # The 4.6 generation has no `xhigh` effort level (it arrived with 4.7), so it
     # ceilings at "high" and `resolve_thinking_level` clamps a higher request down.
+    #
+    # 2026-12-30: the 5.2/5.5/5.6 rows were added from the model and pricing pages
+    # at https://platform.claude.com/docs, not from a live call. All think by
+    # default. Their cache reads cost less than the 0.10x of earlier models, and
+    # Haiku 5.5 charges five times as much once a prompt passes 100K tokens.
+    "claude-fable-5-2": ModelInfo(
+        id="claude-fable-5-2", provider="anthropic", context_window=1_000_000,
+        supports_prompt_cache=True, price_in=8.0, price_out=40.0,
+        cache_read_multiplier=0.025,
+        supports_thinking=True, thinking_style="anthropic_adaptive", max_thinking_level="max",
+        thinking_off_supported=False,
+    ),
+    "claude-opus-5-6": ModelInfo(
+        id="claude-opus-5-6", provider="anthropic", context_window=1_000_000,
+        supports_prompt_cache=True, price_in=4.0, price_out=20.0,
+        cache_read_multiplier=0.05,
+        supports_thinking=True, thinking_style="anthropic_adaptive", max_thinking_level="max",
+        thinking_off_supported=False,
+    ),
+    "claude-opus-5-5": ModelInfo(
+        id="claude-opus-5-5", provider="anthropic", context_window=1_000_000,
+        supports_prompt_cache=True, price_in=4.0, price_out=20.0,
+        cache_read_multiplier=0.05,
+        supports_thinking=True, thinking_style="anthropic_adaptive", max_thinking_level="max",
+        thinking_off_supported=False,
+    ),
+    "claude-sonnet-5-6": ModelInfo(
+        id="claude-sonnet-5-6", provider="anthropic", context_window=1_000_000,
+        supports_prompt_cache=True, price_in=2.0, price_out=10.0,
+        cache_read_multiplier=0.05,
+        supports_thinking=True, thinking_style="anthropic_adaptive", max_thinking_level="max",
+        thinking_off_supported=False,
+    ),
+    "claude-sonnet-5-5": ModelInfo(
+        id="claude-sonnet-5-5", provider="anthropic", context_window=1_000_000,
+        supports_prompt_cache=True, price_in=2.0, price_out=10.0,
+        cache_read_multiplier=0.05,
+        supports_thinking=True, thinking_style="anthropic_adaptive", max_thinking_level="max",
+        thinking_off_supported=False,
+    ),
+    "claude-haiku-5-5": ModelInfo(
+        id="claude-haiku-5-5", provider="anthropic", context_window=1_000_000,
+        supports_prompt_cache=True, price_in=0.10, price_out=0.50,
+        cache_read_multiplier=0.10,
+        long_prompt_over=100_000, long_in_multiplier=5.0, long_out_multiplier=5.0,
+        supports_thinking=True, thinking_style="anthropic_adaptive", max_thinking_level="max",
+        thinking_off_supported=False,
+    ),
     "claude-fable-5-1": ModelInfo(
         id="claude-fable-5-1", provider="anthropic", context_window=1_000_000,
-        supports_prompt_cache=True, price_in=10.0, price_out=50.0,
+        supports_prompt_cache=True, price_in=10.0, price_out=50.0, cache_read_multiplier=0.025,
         supports_thinking=True, thinking_style="anthropic_adaptive", max_thinking_level="max",
         thinking_off_supported=False,
     ),
@@ -246,6 +302,39 @@ MODEL_REGISTRY: dict[str, ModelInfo] = {
     # Context windows are the documented total window. OpenAI caps *input* below
     # that (272K on the `gpt-5` family); the field is display-only, so the
     # documented figure is what is shown.
+    #
+    # 2026-12-30: the four current flagship rows below come from the pricing page
+    # and https://developers.openai.com/api/docs/guides/reasoning. They have NOT
+    # been probed with a live call, unlike every other row here, so their ceiling
+    # is held at "high" and "off" is treated as unsupported.
+    "gpt-6.3-astra": ModelInfo(
+        id="gpt-6.3-astra", provider="openai", context_window=1_050_000,
+        supports_prompt_cache=True, price_in=8.0, price_out=40.0, cache_read_multiplier=0.05,
+        long_prompt_over=272_000, long_in_multiplier=2.0, long_out_multiplier=1.5,
+        supports_thinking=True, thinking_style="openai_effort", max_thinking_level="high",
+        thinking_off_supported=False,
+    ),
+    "gpt-6.2-sol": ModelInfo(
+        id="gpt-6.2-sol", provider="openai", context_window=1_050_000,
+        supports_prompt_cache=True, price_in=2.0, price_out=10.0, cache_read_multiplier=0.05,
+        long_prompt_over=272_000, long_in_multiplier=2.0, long_out_multiplier=1.5,
+        supports_thinking=True, thinking_style="openai_effort", max_thinking_level="high",
+        thinking_off_supported=False,
+    ),
+    "gpt-6.1-terra": ModelInfo(
+        id="gpt-6.1-terra", provider="openai", context_window=1_050_000,
+        supports_prompt_cache=True, price_in=1.0, price_out=5.0, cache_read_multiplier=0.05,
+        long_prompt_over=272_000, long_in_multiplier=2.0, long_out_multiplier=1.5,
+        supports_thinking=True, thinking_style="openai_effort", max_thinking_level="high",
+        thinking_off_supported=False,
+    ),
+    "gpt-6-luna": ModelInfo(
+        id="gpt-6-luna", provider="openai", context_window=1_050_000,
+        supports_prompt_cache=True, price_in=0.10, price_out=0.50, cache_read_multiplier=0.10,
+        long_prompt_over=272_000, long_in_multiplier=2.0, long_out_multiplier=1.5,
+        supports_thinking=True, thinking_style="openai_effort", max_thinking_level="high",
+        thinking_off_supported=False,
+    ),
     "gpt-6-astra": ModelInfo(
         id="gpt-6-astra", provider="openai", context_window=1_050_000,
         supports_prompt_cache=True, price_in=10.0, price_out=50.0,
@@ -359,29 +448,57 @@ MODEL_REGISTRY: dict[str, ModelInfo] = {
     # accepts only low and high). Every row ceilings at "high" and
     # `resolve_thinking_level` clamps anything above it, loudly; modelling the
     # per-model floor would buy nothing this loop uses.
+    #
+    # 2026-12-30: the Gemini 4 rows come from the same two pages and have not been
+    # probed with a live call. From 2027-01-12 Google bills their cache writes at
+    # 1.25x; the adapter reports none, so a cost figure after that date is low.
+    "gemini-4-carbon": ModelInfo(
+        id="gemini-4-carbon", provider="google", context_window=1_000_000,
+        supports_prompt_cache=True, price_in=4.0, price_out=20.0, cache_read_multiplier=0.05,
+        supports_thinking=True, thinking_style="google_budget", max_thinking_level="high",
+        thinking_off_supported=False,
+    ),
+    "gemini-4-neon": ModelInfo(
+        id="gemini-4-neon", provider="google", context_window=1_000_000,
+        supports_prompt_cache=True, price_in=3.0, price_out=15.0, cache_read_multiplier=0.05,
+        supports_thinking=True, thinking_style="google_budget", max_thinking_level="high",
+        thinking_off_supported=False,
+    ),
+    "gemini-4-hydrogen": ModelInfo(
+        id="gemini-4-hydrogen", provider="google", context_window=1_000_000,
+        supports_prompt_cache=True, price_in=1.50, price_out=7.50, cache_read_multiplier=0.05,
+        supports_thinking=True, thinking_style="google_budget", max_thinking_level="high",
+        thinking_off_supported=False,
+    ),
+    "gemini-helium": ModelInfo(
+        id="gemini-helium", provider="google", context_window=1_000_000,
+        supports_prompt_cache=True, price_in=1.50, price_out=7.50, cache_read_multiplier=0.05,
+        supports_thinking=True, thinking_style="google_budget", max_thinking_level="high",
+        thinking_off_supported=False,
+    ),
     "gemini-3.1-pro-preview": ModelInfo(
         id="gemini-3.1-pro-preview", provider="google", context_window=1_000_000,
         supports_prompt_cache=True, price_in=2.0, price_out=12.0,
         supports_thinking=True, thinking_style="google_budget", max_thinking_level="high",
         thinking_off_supported=False,
     ),
-    # 0.75/3.75 is promotional through 2026-12-31; it reverts to 1.50/7.50 on
-    # 2027-01-01. Re-check this block then — the price will go wrong silently.
+    # 1.50/7.50 from 2027-01-01, entered 2026-12-30 when the 0.75/3.75 promotion
+    # had a day left. Confirmed on the pricing page for 3.8 and 3.6.
     "gemini-3.8-flash": ModelInfo(
         id="gemini-3.8-flash", provider="google", context_window=1_000_000,
-        supports_prompt_cache=True, price_in=0.75, price_out=3.75,
+        supports_prompt_cache=True, price_in=1.50, price_out=7.50,
         supports_thinking=True, thinking_style="google_budget", max_thinking_level="high",
         thinking_off_supported=False,
     ),
     "gemini-3.7-flash": ModelInfo(
         id="gemini-3.7-flash", provider="google", context_window=1_000_000,
-        supports_prompt_cache=True, price_in=0.75, price_out=3.75,
+        supports_prompt_cache=True, price_in=1.50, price_out=7.50,
         supports_thinking=True, thinking_style="google_budget", max_thinking_level="high",
         thinking_off_supported=False,
     ),
     "gemini-3.6-flash": ModelInfo(
         id="gemini-3.6-flash", provider="google", context_window=1_000_000,
-        supports_prompt_cache=True, price_in=0.75, price_out=3.75,
+        supports_prompt_cache=True, price_in=1.50, price_out=7.50,
         supports_thinking=True, thinking_style="google_budget", max_thinking_level="high",
         thinking_off_supported=False,
     ),

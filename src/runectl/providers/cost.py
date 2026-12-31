@@ -53,11 +53,16 @@ class CostLedger:
         cache_write_tokens: int = 0,
     ) -> float:
         per_million = 1_000_000
+        price_in, price_out = model.price_in, model.price_out
+        prompt_tokens = input_tokens + cache_read_tokens + cache_write_tokens
+        if model.long_prompt_over and prompt_tokens > model.long_prompt_over:
+            price_in *= model.long_in_multiplier
+            price_out *= model.long_out_multiplier
         cost = (
-            (input_tokens / per_million) * model.price_in
-            + (cache_write_tokens / per_million) * model.price_in * CACHE_WRITE_MULTIPLIER
-            + (cache_read_tokens / per_million) * model.price_in * model.cache_read_multiplier
-            + (output_tokens / per_million) * model.price_out
+            (input_tokens / per_million) * price_in
+            + (cache_write_tokens / per_million) * price_in * CACHE_WRITE_MULTIPLIER
+            + (cache_read_tokens / per_million) * price_in * model.cache_read_multiplier
+            + (output_tokens / per_million) * price_out
         )
         self.entries.append(
             CostEntry(
