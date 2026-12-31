@@ -127,19 +127,20 @@ def test_only_runs_one_challenge(patched) -> None:  # type: ignore[no-untyped-de
 def test_repeats_and_parallel_runs_stay_under_the_ceiling(monkeypatch: pytest.MonkeyPatch) -> None:
     ceilings: list[float] = []
     lock = threading.Lock()
-    fake = _fake_runs({"machine-fix": ("solved", EXPECTED["easy-04"], 0.10)})
 
     def spend(challenge, request, **_):  # type: ignore[no-untyped-def]
         with lock:
             ceilings.append(request.max_cost)
-        return fake(challenge, request)
+        cost = min(0.10, request.max_cost)
+        return _fake_runs({"machine-fix": ("solved", EXPECTED["easy-04"], cost)})(challenge, request)
 
     monkeypatch.setattr(engine, "execute_run", spend)
     result = runner.invoke(app, ["bench", "run", "--suite", SUITE, "--model", "claude-sonnet-5",
                                  "--only", "easy-04", "--repeat", "8", "--parallel", "4",
-                                 "--max-cost", "0.25", "--max-total-cost", "0.55", "--output", "json"])
+                                 "--max-cost", "0.25", "--max-total-cost", "0.50", "--output", "json"])
     assert result.exit_code == 0, result.output
     report = json.loads(result.stdout)
-    assert report["cost_usd"] <= 0.55 and "stopped_early" in report
+    # Every run the money allows, not only those that fit while others were in flight.
+    assert report["cost_usd"] == pytest.approx(0.50) and "stopped_early" in report
     assert {c["name"] for c in report["cases"]} == {"machine-fix"}
     assert max(ceilings) <= 0.25

@@ -3,7 +3,7 @@
 | Suite | Challenges | Where |
 |---|---|---|
 | `intercode` | 78 picoCTF tasks from [InterCode-CTF](https://github.com/princeton-nlp/intercode) that need nothing but their files | downloaded by `runectl bench fetch` |
-| `bench/practice` | 10 from csictf 2020, across seven categories | in this repository |
+| `bench/practice` | 10 across seven categories, 9 of them from csictf 2020 | in this repository |
 | `bench/services` | 2 written here, each behind a server in its own container | in this repository |
 
 ```bash

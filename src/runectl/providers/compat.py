@@ -160,6 +160,8 @@ class CompatProvider:
                 input_tokens=max((usage.prompt_tokens or 0) - cached, 0) if usage else 0,
                 output_tokens=(usage.completion_tokens or 0) if usage else 0,
                 cache_read_tokens=cached,
+                # OpenRouter adds the price of the call to every reply.
+                cost_usd=getattr(usage, "cost", None),
             ),
             stop_reason=_STOP_REASONS.get(choice.finish_reason or "", choice.finish_reason or "unknown"),
         )

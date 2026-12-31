@@ -211,6 +211,7 @@ def execute_run(
             # A replay has to stop where the original did, not run on into an unrecorded call.
             "max_cost": request.max_cost,
             "max_steps": request.max_steps,
+            "network": request.network,
             "group": request.group,
         },
     )
@@ -349,11 +350,17 @@ def solve(
     shared_store = store or Store()
 
     confirmed: list[str] = []
+    # A "no" holds for every attempt, so nobody is asked about the same flag twice.
+    wrong = dict.fromkeys(challenge.ruled_out, "the operator")
 
     def check(flag: str, decision: str, reason: str) -> tuple[bool, str] | None:
+        if flag in wrong:
+            return False, wrong[flag]
         answer = verify(flag, decision, reason) if verify is not None else None
         if answer is not None and answer[0]:
             confirmed.append(flag)
+        elif answer is not None:
+            wrong[flag] = answer[1]
         return answer
 
     pending: queue.SimpleQueue[str] = queue.SimpleQueue()
@@ -398,7 +405,7 @@ def solve(
                     store=shared_store,
                     on_event=on_event,
                     notify=notify,
-                    verify=check if verify is not None else None,
+                    verify=check,
                     stop=stop,
                 )
             except BaseException as exc:

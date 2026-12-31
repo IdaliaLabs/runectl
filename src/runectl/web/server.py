@@ -48,7 +48,9 @@ class Job:
         self.started = threading.Event()
         self._stderr = tempfile.TemporaryFile()  # noqa: SIM115  (lives as long as the job)
         self.process = subprocess.Popen(
-            argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=self._stderr
+            argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=self._stderr,
+            # Ctrl-C reaches only the server, whose one signal lets the job remove its sandbox.
+            start_new_session=True,
         )
         self._reader = threading.Thread(target=self._read, daemon=True)
         self._reader.start()

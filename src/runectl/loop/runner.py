@@ -263,7 +263,7 @@ class Runner:
     def _execute(self, state: RunState, started: float) -> RunOutcome:
         if state.challenge.files:
             try:
-                self._sandbox.put_inputs(list(state.challenge.files))
+                self._sandbox.put_inputs(state.challenge.inputs())
             except SandboxError as exc:
                 self._writer.emit(ErrorEvent(step=None, kind="sandbox", message=str(exc), recoverable=False))
                 return self._finish(started, outcome="error", exit_code=4)
@@ -512,7 +512,8 @@ class Runner:
                     # Kept so the judge can tell a discovery from an echo. ensure_ascii=False keeps non-ASCII
                     # literals matchable.
                     command=json.dumps(
-                        primary.arguments, sort_keys=True, default=str, ensure_ascii=False
+                        {k: v for k, v in primary.arguments.items() if k != "reasoning"},
+                        sort_keys=True, default=str, ensure_ascii=False,
                     ),
                     tool=primary.name,
                     shell_command=result.shell_command,

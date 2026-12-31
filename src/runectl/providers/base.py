@@ -47,6 +47,9 @@ class Usage(BaseModel):
     output_tokens: int
     cache_read_tokens: int = 0
     cache_write_tokens: int = 0
+    # What the provider says it charged. Used instead of the registry's prices.
+    cost_usd: float | None = None
+
 
 class Message(BaseModel):
     """One canonical chat message; each adapter derives its own wire shape."""
@@ -187,6 +190,7 @@ def complete_with_retry(
             output_tokens=completion.usage.output_tokens,
             cache_read_tokens=completion.usage.cache_read_tokens,
             cache_write_tokens=completion.usage.cache_write_tokens,
+            charged_usd=completion.usage.cost_usd,
         )
         return completion
     raise ProviderError(f"{model.id}: exhausted {attempts} attempts, last error: {last_error}")

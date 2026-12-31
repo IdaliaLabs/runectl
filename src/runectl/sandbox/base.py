@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Protocol, runtime_checkable
@@ -48,8 +48,8 @@ class Sandbox(Protocol):
 
     def write_file(self, rel_path: str, content: bytes) -> None: ...
 
-    def put_inputs(self, files: Sequence[Path]) -> list[str]:
-        """Copy files into the sandbox; return their verified in-sandbox paths."""
+    def put_inputs(self, files: Mapping[str, Path]) -> None:
+        """Copy host files in, each to the given path below the working directory."""
         ...
 
     def stop(self) -> None: ...

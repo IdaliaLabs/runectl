@@ -36,7 +36,6 @@ class ModelInfo(BaseModel):
     price_in: float  # USD per 1M input tokens
     price_out: float  # USD per 1M output tokens
     # False when the prices above are placeholders, so a $0 cost is not a real figure.
-    price_known: bool = True
     supports_images: bool = True
 
     # Price of a cached input token as a fraction of `price_in`.
@@ -407,7 +406,6 @@ def resolve(model_id: str) -> ModelInfo:
                     supports_prompt_cache=False,
                     price_in=0.0,
                     price_out=0.0,
-                    price_known=provider == "local",
                 )
         raise UnknownModelError(
             f"unknown model {model_id!r}: not in the model registry. Only local/<model> and "

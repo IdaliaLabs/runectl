@@ -103,11 +103,18 @@ def resolve_challenge(
     """Build a challenge from whatever was given, inferring what was not."""
     base: Challenge | None = None
     found: list[Path] = []
-    path = Path(target).expanduser() if target and "\n" not in target and len(target) < 1000 else None
+    root: Path | None = None
+    path = Path(target).expanduser().resolve() if target and "\n" not in target else None
+    try:
+        if path is not None:
+            path.exists()
+    except OSError:
+        path = None  # text longer than a file name can be
     if path is not None and path.is_dir():
         if (path / "chal.toml").is_file():
             base = challenge_from_file(path / "chal.toml")
         else:
+            root = path
             found = _files_in(path)
             described = next(
                 (f for wanted in _DESCRIPTION_FILES for f in found if f.name.lower() == wanted), None
@@ -116,7 +123,7 @@ def resolve_challenge(
                 description = "\n\n".join(
                     filter(None, (described.read_text(errors="replace").strip(), description))
                 )
-            name = name or path.resolve().name
+            name = name or path.name
     elif path is not None and path.is_file():
         if path.suffix == ".toml":
             base = challenge_from_file(path)
@@ -132,7 +139,7 @@ def resolve_challenge(
         extra = Path(entry).expanduser()
         if not extra.is_file():
             raise UsageError(f"no such --file: {entry}")
-        found.append(extra)
+        found.append(extra.resolve())
 
     if base is not None:
         joined = "\n\n".join(filter(None, (base.description, description)))
@@ -150,9 +157,10 @@ def resolve_challenge(
     return Challenge(
         name=name or _name_from(description),
         category=_checked_category(category)
-        or guess_category(description, found, hint=str(path.resolve()) if path and found else ""),
+        or guess_category(description, found, hint=str(path) if path and found else ""),
         description=description,
         files=tuple(found),
+        root=root,
         flag_format=flag_format or guess_flag_format(description),
     )
 
@@ -167,12 +175,11 @@ def _checked_category(category: str | None) -> str | None:
 
 
 def _files_in(directory: Path) -> list[Path]:
-    root = directory.resolve()
     files = [
         f
         for f in sorted(directory.rglob("*"))
         if f.is_file()
-        and f.resolve().is_relative_to(root)
+        and f.resolve().is_relative_to(directory)
         and not any(part.startswith(".") for part in f.relative_to(directory).parts)
     ]
     if len(files) > _MAX_FILES:

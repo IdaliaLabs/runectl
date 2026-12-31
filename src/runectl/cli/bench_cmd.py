@@ -142,7 +142,7 @@ def _run_all(
     agree: int, max_total_cost: float,
 ) -> tuple[list[CaseResult], str]:
     jobs = [(rep, case) for rep in range(1, repeat + 1) for case in cases]
-    lock = threading.Lock()
+    lock = threading.Condition()
     stop = StopSignal()
     spent = reserved = 0.0
     skipped = 0
@@ -159,9 +159,12 @@ def _run_all(
             if fatal or stop.is_set():
                 return None
             if max_total_cost > 0:
-                # What runs in flight may still spend counts as spent.
-                left = (max_total_cost - spent - reserved) / attempts
-                if left <= 0:
+                # What runs in flight may still spend counts as spent, until they finish below it.
+                while (left := (max_total_cost - spent - reserved) / attempts) < 0.01 and reserved > 0:
+                    if fatal or stop.is_set():
+                        return None
+                    lock.wait(1)
+                if left < 0.01:
                     skipped += 1
                     return None
                 per_run = min(per_run, left) if per_run > 0 else left
@@ -196,6 +199,7 @@ def _run_all(
                 spent += cost
                 if max_total_cost > 0:
                     reserved -= per_run * attempts
+                    lock.notify_all()
 
     with ThreadPoolExecutor(parallel) as pool:
         try:

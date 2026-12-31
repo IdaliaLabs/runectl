@@ -34,7 +34,7 @@ malware and anything from an untrusted source inside a VM.
 
 Keys come from the command line, the environment, the system keyring or a file only the owner can read, in that
 order. They are never passed to a container. Strings that look like provider keys are removed from traces before they
-are written; that catches known formats only.
+are written; that catches known formats only, and does not apply to `--record` cassettes.
 
 ## The local page
 

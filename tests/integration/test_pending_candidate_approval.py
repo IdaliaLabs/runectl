@@ -174,5 +174,5 @@ def test_a_doubted_flag_is_held_then_approved(runectl_home: Path) -> None:
         [sys.executable, "-m", "runectl", "approve", run_id],
         capture_output=True, text=True, env=env,
     )
-    assert again.returncode == 6
-    assert "holds no flag" in again.stderr
+    assert (again.returncode, again.stdout.strip()) == (0, FLAG)
+    assert len((runectl_home / "runs" / run_id / "trace.jsonl").read_text().splitlines()) == len(trace)

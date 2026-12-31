@@ -19,6 +19,7 @@ from runectl.cli import (
     ui_cmd,
     writeup_cmd,
 )
+from runectl.errors import RunectlError
 
 
 def _version_callback(value: bool) -> None:
@@ -75,6 +76,9 @@ def main() -> None:
         raise SystemExit(6) from None
     except (typer.Abort, KeyboardInterrupt):
         raise SystemExit(130) from None
+    except RunectlError as exc:
+        typer.echo(str(exc), err=True)
+        raise SystemExit(exc.exit_code) from None
     raise SystemExit(int(code) if code else 0)
 
 

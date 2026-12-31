@@ -27,7 +27,7 @@ has a key. `--model` can be repeated.
 | Give a nudge | `--hint "the key is in the EXIF data"` |
 
 At a terminal, a held flag is shown with the reason and the operator is asked whether it is right.
-`--no-input` turns questions off; they are off anyway when input or output is not a terminal.
+`--no-input` turns questions off; they are off anyway when stdin or stderr is not a terminal.
 
 `--approval` sets what the flag checks may do alone: `gated` (default) finalizes a flag that passes all
 of them and holds the rest, `strict` holds every flag, `auto` skips re-derivation.
@@ -46,7 +46,7 @@ ids and cost.
 | 4 | Docker or sandbox problem |
 | 5 | provider problem after retries |
 | 6 | bad command line, missing key, or an account without credit |
-| 130 | interrupted |
+| 130, 143 | interrupted by Ctrl-C, or by SIGTERM |
 
 ## After a run
 

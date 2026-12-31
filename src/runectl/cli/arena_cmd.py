@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import typer
@@ -71,11 +72,20 @@ def setup_cmd(
     typer.echo(f"{status.tag} is ready")
 
 
+def ask(question: str, *, default: bool = False) -> bool:
+    """A yes or no question on stderr. `typer.confirm` also writes to stdout, where only the flag belongs."""
+    typer.echo(f"{question} [{'Y/n' if default else 'y/N'}] ", nl=False, err=True)
+    answer = sys.stdin.readline()
+    if not answer.strip():
+        return default and bool(answer)
+    return answer.strip().lower() in ("y", "yes")
+
+
 def offer_setup() -> None:
     """At a terminal, get the image now instead of failing with instructions."""
     status = _inspect()
     if status.present:
         return
     typer.echo(f"The sandbox image ({status.tag}, about 9 GB) is not here yet.", err=True)
-    if typer.confirm("Download or build it now?", default=True, err=True):
+    if ask("Download or build it now?", default=True):
         setup_cmd(build=False, from_file=None, from_image=None)

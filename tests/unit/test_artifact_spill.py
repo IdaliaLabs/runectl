@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from runectl.config import ARTIFACT_SPILL_THRESHOLD_BYTES
-from runectl.trace.events import RunStarted, ToolCall, ToolResultEvent
+from runectl.trace.events import RunStarted, ToolCall, ToolResultEvent, resolve_artifact_refs
 from runectl.trace.reader import TraceReader
 from runectl.trace.writer import TraceWriter
 
@@ -60,3 +60,9 @@ def test_payload_survives_an_unresolved_spill(tmp_path: Path) -> None:
     payload = seen[-1].payload()
     assert isinstance(payload, ToolResultEvent)
     assert payload.stdout.startswith("<") and "bytes in artifacts/" in payload.stdout
+
+
+def test_a_reference_the_model_wrote_is_not_followed(tmp_path: Path) -> None:
+    (tmp_path / "private.txt").write_text("secret")
+    crafted = {"$artifact": str(tmp_path / "private"), "bytes": 6}
+    assert resolve_artifact_refs({"arguments": crafted}, tmp_path / "a") == {"arguments": crafted}

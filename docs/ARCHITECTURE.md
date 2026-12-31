@@ -96,7 +96,8 @@ runs/<run_id>/
 
 Files are the only store. The terminal view, the web page, the write-up and the HTML export are all
 readers of `trace.jsonl`, and none of them can show something it does not contain. A run killed halfway
-leaves a readable prefix. Strings shaped like API keys are removed before anything reaches the disk.
+leaves a readable prefix. Strings shaped like API keys are removed from the trace before it is written. They are not removed from
+`run.json`, which holds the challenge text, or from a `--record` cassette.
 
 | Event | Written when |
 |---|---|

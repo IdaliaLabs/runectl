@@ -36,6 +36,7 @@ class CostLedger:
         output_tokens: int,
         cache_read_tokens: int = 0,
         cache_write_tokens: int = 0,
+        charged_usd: float | None = None,
     ) -> float:
         per_million = 1_000_000
         price_in, price_out = model.price_in, model.price_out
@@ -49,6 +50,8 @@ class CostLedger:
             + (cache_read_tokens / per_million) * price_in * model.cache_read_multiplier
             + (output_tokens / per_million) * price_out
         )
+        if charged_usd is not None:
+            cost = charged_usd
         self.entries.append(
             CostEntry(
                 model_id=model.id,

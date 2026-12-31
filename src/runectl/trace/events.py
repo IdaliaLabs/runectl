@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import re
 from pathlib import Path
 from typing import Any, ClassVar, Literal
 
@@ -332,7 +333,12 @@ class Event(BaseModel):
 
 
 def _is_artifact_ref(value: Any) -> bool:
-    return isinstance(value, dict) and "$artifact" in value and "bytes" in value
+    # Tool arguments come from the model, so a name that is not a digest could point anywhere.
+    return (
+        isinstance(value, dict)
+        and "bytes" in value
+        and re.fullmatch(r"[0-9a-f]{64}", str(value.get("$artifact"))) is not None
+    )
 
 
 def describe_artifact_refs(data: Any) -> Any:

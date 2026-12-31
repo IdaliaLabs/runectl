@@ -46,6 +46,7 @@ option.
 - A correct flag was rejected when it was a short number, when it was read next to the compiler symbol
   `frame_dummy`, or when the model cited a later copy of it.
 - A flag whose value the model typed in pieces and joined was accepted. It is held.
+- `solve` kept only the base names of a directory's files, so two with the same name overwrote each other.
 - A command that left a process running in the background lost all its output.
 - A tool call cut off at the output limit could run half-written.
 - A flag from a solver slower than 60 seconds could not be confirmed.

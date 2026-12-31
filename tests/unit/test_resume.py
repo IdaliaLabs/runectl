@@ -39,3 +39,9 @@ def test_the_newest_steps_survive_when_there_is_too_much() -> None:
     notes = notes_from(_events(*steps))
     assert "cmd-199\n" in notes and "cmd-0\n" not in notes
     assert "earlier steps left out" in notes and len(notes) < 42_000
+
+
+def test_a_second_resume_keeps_what_the_first_was_told() -> None:
+    first = notes_from(_events(*_step(1, "file a", "data")), hint="try the footer")
+    second = notes_from(_events(*_step(1, "xxd a", "00")), wrong=["flag{a}"], earlier=first)
+    assert "$ xxd a" in second and "try the footer" in second and "$ file a" in second

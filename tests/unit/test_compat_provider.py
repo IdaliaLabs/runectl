@@ -11,8 +11,9 @@ from typing import Any
 import pytest
 
 from runectl.errors import ProviderError
-from runectl.providers.base import Message, ToolCallRequest
+from runectl.providers.base import Message, ToolCallRequest, complete_with_retry
 from runectl.providers.compat import CompatProvider
+from runectl.providers.cost import CostLedger
 from runectl.providers.keys import resolve_key
 from runectl.providers.registry import UnknownModelError, resolve
 from runectl.sandbox.stub import StubSandbox
@@ -126,8 +127,20 @@ def test_connection_refused_names_the_url(monkeypatch: pytest.MonkeyPatch) -> No
 def test_prefixed_models_resolve_without_a_row() -> None:
     local = resolve("local/llama3:8b")
     routed = resolve("openrouter/vendor/model")
-    assert (local.provider, local.price_in, local.price_known) == ("local", 0.0, True)
-    assert (routed.provider, routed.price_known) == ("openrouter", False)
+    assert (local.provider, local.price_in) == ("local", 0.0)
+    assert routed.provider == "openrouter"
     assert resolve_key("local")
     with pytest.raises(UnknownModelError):
         resolve("local/")
+
+
+def test_the_price_in_a_reply_counts_against_the_cost_limit(stub: Stub) -> None:
+    status, body = _reply("stop", {"content": "hi"})
+    body["usage"]["cost"] = 0.25
+    stub.replies = [(status, body)]
+    ledger = CostLedger()
+    complete_with_retry(
+        CompatProvider(model_id="local/m", api_key="x"), resolve("openrouter/vendor/m"), ledger,
+        system="s", messages=[Message(role="user", content="q")], tools=(), max_tokens=5,
+    )
+    assert ledger.total_usd == 0.25

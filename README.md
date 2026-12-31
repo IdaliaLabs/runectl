@@ -29,7 +29,7 @@ runectl solve ./challenge
 ```
 
 `solve` takes a directory, a file, a URL or the challenge text in quotes. The first run offers to set up the sandbox
-image, which is about 9 GB. A run costs at most $0.50 unless `--max-cost` says otherwise.
+image, which is about 9 GB. An attempt stops once it has spent $0.50; `--max-cost` changes that.
 
 `runectl ui` opens the same thing as a local page.
 
@@ -44,7 +44,8 @@ image, which is about 9 GB. A run costs at most $0.50 unless `--max-cost` says o
 - **Continues after a failure.** `runectl resume RUN --hint "..."` starts from what the last run established.
 - **Works through a CTFd scoreboard.** `runectl ctf run URL` downloads the challenges and solves them within a
   budget. It submits flags only with `--submit`.
-- **Records every step.** Runs replay without an API key, turn into a Markdown write-up, and export to one HTML file.
+- **Records every step.** A run becomes a Markdown write-up or a single HTML file. Made with `--record`, it
+  replays without a key.
 
 ## Results
 

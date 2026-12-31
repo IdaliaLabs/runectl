@@ -11,8 +11,8 @@ import shlex
 import tarfile
 import time
 import uuid
-from collections.abc import Sequence
-from pathlib import Path
+from collections.abc import Mapping
+from pathlib import Path, PurePosixPath
 from typing import Any, cast
 
 import docker
@@ -293,18 +293,23 @@ class DockerSandbox:
         if not ok:
             raise SandboxError(f"failed to write file into sandbox: {rel_path}")
 
-    def put_inputs(self, files: Sequence[Path]) -> list[str]:
+    def put_inputs(self, files: Mapping[str, Path]) -> None:
         container = self._require_container()
         tar_buf = io.BytesIO()
+
+        def own_input(info: tarfile.TarInfo) -> tarfile.TarInfo:
+            info.mode |= 0o600  # the owner can always read/write it
+            return self._own(info)
+
         try:
-            with tarfile.open(fileobj=tar_buf, mode="w") as tar:
-                for file in files:
-
-                    def _own_input(info: tarfile.TarInfo) -> tarfile.TarInfo:
-                        info.mode |= 0o600  # the owner can always read/write it
-                        return self._own(info)
-
-                    tar.add(file, arcname=file.name, filter=_own_input)
+            with tarfile.open(fileobj=tar_buf, mode="w", dereference=True) as tar:
+                folders = {str(p) for name in files for p in PurePosixPath(name).parents} - {"."}
+                for folder in sorted(folders):
+                    info = tarfile.TarInfo(folder)
+                    info.type, info.mode = tarfile.DIRTYPE, 0o755
+                    tar.addfile(self._own(info))
+                for name, file in files.items():
+                    tar.add(file, arcname=name, filter=own_input)
         except OSError as exc:
             # A missing or unreadable input file.
             raise SandboxError(f"could not read an input file to upload: {exc}") from exc
@@ -312,16 +317,9 @@ class DockerSandbox:
             ok = container.put_archive(SANDBOX_WORKDIR, tar_buf.getvalue())
         except (DockerException, requests.RequestException) as exc:
             raise SandboxError(f"failed to upload input files into sandbox: {exc}") from exc
-        if not ok:
+        landed = " && ".join(f"test -e {shlex.quote(f'{SANDBOX_WORKDIR}/{name}')}" for name in files)
+        if not ok or not self._raw_exec(landed, timeout_s=30).ok:
             raise SandboxError("failed to upload input files into sandbox")
-        landed: list[str] = []
-        for file in files:
-            in_path = f"{SANDBOX_WORKDIR}/{file.name}"
-            check = self._raw_exec(f"test -e {shlex.quote(in_path)}", timeout_s=10)
-            if not check.ok:
-                raise SandboxError(f"input file did not land in sandbox: {file.name}")
-            landed.append(in_path)
-        return landed
 
     def stop(self) -> None:
         if self._container is not None:

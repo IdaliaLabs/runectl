@@ -136,6 +136,9 @@ def approve_command(
     if manifest.finished_at is None:
         typer.echo(f"run {run_id} is still going; approve it once it has finished", err=True)
         raise typer.Exit(code=6)
+    if not held and manifest.outcome == "solved":
+        typer.echo(manifest.flag)  # accepted already, by the judge or an earlier approval
+        return
     if not held:
         typer.echo(f"run {run_id} holds no flag", err=True)
         raise typer.Exit(code=6)

@@ -20,6 +20,7 @@ from runectl.ctfd.event import EventState, Options, run_event
 from runectl.engine import RunRequest, SolveResult
 from runectl.errors import SandboxError
 from runectl.loop.runner import StopSignal
+from runectl.trace.store import Store
 
 TOKEN = "ctfd_placeholder_token"
 
@@ -340,3 +341,23 @@ def test_cli_list_and_pull(board: Scoreboard, tmp_path: Path) -> None:
 
 def test_cli_run_needs_a_budget(board: Scoreboard) -> None:
     assert CliRunner().invoke(app, ["run", board.url]).exit_code != 0
+
+
+def test_a_held_flag_waits_and_is_sent_once_approved(
+    board: Scoreboard, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    board.challenges = board.challenges[:1]
+    solver = Solver(monkeypatch)
+    solver.decision = "pending"
+    event = _run(board)
+    store = Store()
+    run_id, writer = store.new_run(
+        challenge_name="task 1", category="misc", model="m", provider="local", config_snapshot={}
+    )
+    writer.close()
+    event.update(event.data["challenges"][0], run_ids=[run_id])
+    assert _statuses(_run(board)) == ["held"] and len(solver.seen) == 1
+
+    store.approve_flag(run_id, flag="flag{1}")
+    assert _statuses(_run(board)) == ["solved"]
+    assert board.submissions == [(1, "flag{1}")] and len(solver.seen) == 1

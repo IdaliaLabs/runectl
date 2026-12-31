@@ -5,10 +5,9 @@ Results are returned strictly in recorded order; `replay --check` verifies the c
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
-from runectl.config import SANDBOX_WORKDIR
 from runectl.errors import SandboxError
 from runectl.sandbox.base import ExecResult
 from runectl.tools.dispatch import image_exec_output
@@ -82,5 +81,5 @@ class ReplaySandbox:
     def write_file(self, rel_path: str, content: bytes) -> None:
         pass
 
-    def put_inputs(self, files: Sequence[Path]) -> list[str]:
-        return [f"{SANDBOX_WORKDIR}/{f.name}" for f in files]
+    def put_inputs(self, files: Mapping[str, Path]) -> None:
+        return None

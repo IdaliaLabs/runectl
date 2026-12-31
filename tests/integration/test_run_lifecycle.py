@@ -241,7 +241,7 @@ def test_sandbox_session_stops_even_if_start_raises() -> None:
         def write_file(self, rel_path: str, content: bytes) -> None:  # pragma: no cover
             raise NotImplementedError
 
-        def put_inputs(self, files: object) -> list[str]:  # pragma: no cover
+        def put_inputs(self, files: object) -> None:  # pragma: no cover
             raise NotImplementedError
 
     fake = _RecordingSandbox()

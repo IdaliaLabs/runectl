@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import threading
 import time
 from dataclasses import replace
@@ -11,6 +12,7 @@ from typer.testing import CliRunner
 
 from runectl import engine
 from runectl.cli.app import app
+from runectl.cli.arena_cmd import ask
 from runectl.engine import RunRequest, RunResult, solve
 from runectl.errors import ProviderError, SandboxError, UsageError
 from runectl.loop.runner import RunOutcome, StopSignal
@@ -113,3 +115,33 @@ def test_the_command_reports_expected_failures_in_one_line(monkeypatch: pytest.M
     assert CliRunner().invoke(app, ["solve", "x y", "-m", A]).exit_code == 3
     bad = CliRunner().invoke(app, ["solve", "x y", "-m", "no-such-model"])
     assert bad.exit_code == 6 and "Traceback" not in bad.output
+
+
+def test_a_wrong_flag_is_wrong_for_every_attempt(monkeypatch: pytest.MonkeyPatch) -> None:
+    answers: list[object] = []
+
+    def fake(_challenge: Challenge, _request: RunRequest, **kwargs: object) -> RunResult:
+        for flag in ("flag{told}", "flag{asked}"):
+            answers.append(kwargs["verify"](flag, "finalized", ""))  # type: ignore[operator]
+        return RunResult("r", _outcome("exhausted"))
+
+    monkeypatch.setattr(engine, "execute_run", fake)
+    asked: list[str] = []
+
+    def operator(flag: str, _decision: str, _reason: str) -> tuple[bool, str]:
+        asked.append(flag)
+        return False, "the operator"
+
+    challenge = CHALLENGE.model_copy(update={"ruled_out": ("flag{told}",)})
+    solve(challenge, RunRequest(model=A), attempts=2, verify=operator)
+    assert asked == ["flag{asked}"]
+    assert answers == [(False, "the operator")] * 4
+
+
+def test_a_question_does_not_reach_stdout(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for typed, expected in (("y\n", True), ("\n", False), ("", False)):
+        monkeypatch.setattr("sys.stdin", io.StringIO(typed))
+        assert ask("Is this the flag?") is expected
+    assert capsys.readouterr().out == ""

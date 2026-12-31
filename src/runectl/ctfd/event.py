@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import queue
@@ -227,6 +228,15 @@ def _send_earlier_solve(
         event.update(entry, status="open")
 
 
+def _approved_flag(run_ids: list[str], store: Store) -> str | None:
+    for run_id in reversed(run_ids):
+        with contextlib.suppress(OSError, ValueError):
+            manifest = store.read_manifest(run_id)
+            if manifest.approved_at:
+                return manifest.flag
+    return None
+
+
 def _cost_of(run_ids: list[str], store: Store) -> float:
     total = 0.0
     for run_id in run_ids:
@@ -332,13 +342,18 @@ def run_event(
             todo = []
             for item in sorted(listing, key=easiest_first):
                 entry = event.entry(item["id"])
+                if entry["status"] == "held" and (flag := _approved_flag(entry["run_ids"], store)):
+                    event.update(entry, status="solved", flag=flag, note="")
                 if options.submit and selected(item, options.only, options.skip):
                     _send_earlier_solve(client, event, entry, stop, notify)
                 if item["id"] in tried or entry["status"] == "solved":
                     continue
                 if not selected(item, options.only, options.skip):
-                    event.update(entry, status="skipped", note="excluded by --only/--skip")
+                    if entry["status"] in ("open", "skipped", "running"):
+                        event.update(entry, status="skipped", note="excluded by --only/--skip")
                     continue
+                if entry["status"] == "held" and not options.only:
+                    continue  # waits for `runectl approve`; name it with --only to solve it again
                 event.update(entry, status="open")
                 todo.append(entry)
 

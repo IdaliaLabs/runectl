@@ -11,6 +11,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from runectl.categories.schema import Category
+from runectl.errors import UsageError
 from runectl.flags.judge import ToolObservation
 from runectl.providers.base import Message
 from runectl.providers.registry import ModelInfo, ProviderName
@@ -28,6 +29,20 @@ class Challenge(BaseModel):
     service: ServiceSpec | None = None
     # A hint, or what an earlier run established. Shown to the model as the operator's words.
     notes: str = ""
+    # Flags the operator knows to be wrong. Never accepted.
+    ruled_out: tuple[str, ...] = ()
+    # Files below this directory keep their place in it; others are copied by name.
+    root: Path | None = None
+
+    def inputs(self) -> dict[str, Path]:
+        """Where each file goes in the sandbox."""
+        placed: dict[str, Path] = {}
+        for file in self.files:
+            below = self.root is not None and file.is_relative_to(self.root)
+            name = file.relative_to(self.root).as_posix() if self.root and below else file.name
+            if placed.setdefault(name, file) != file:
+                raise UsageError(f"{placed[name]} and {file} would both be {name} in the sandbox")
+        return placed
 
 
 @dataclass

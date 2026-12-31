@@ -11,7 +11,7 @@ from dataclasses import replace
 import typer
 
 from runectl.challenges import resolve_challenge
-from runectl.cli.arena_cmd import offer_setup
+from runectl.cli.arena_cmd import ask, offer_setup
 from runectl.cli.render import human_renderer, render_ndjson
 from runectl.config import DEFAULT_MAX_COST_USD
 from runectl.engine import RunRequest, SolveResult, pick_model, solve
@@ -64,7 +64,7 @@ def ask_operator() -> Verify:
             return None
         with lock:
             typer.echo(f"\nheld: {flag}\n  {reason}", err=True)
-            return typer.confirm("Is this the flag?", err=True), "the operator"
+            return ask("Is this the flag?"), "the operator"
 
     return verify
 
@@ -169,10 +169,15 @@ def resume_command(
         request = RunRequest(
             model=model or manifest.model,
             approval=parse_approval(str(snapshot.get("approval_policy", "gated"))),
-            max_cost=resolve_max_cost(max_cost),
+            network=snapshot.get("network"),
+            max_steps=snapshot.get("max_steps"),
+            thinking=snapshot.get("thinking_requested"),
+            max_cost=resolve_max_cost(max_cost if max_cost is not None else snapshot.get("max_cost")),
         )
+        ruled_out = (*challenge.ruled_out, *wrong)
+        notes = notes_from(events, hint=hint, wrong=ruled_out, earlier=challenge.notes)
         run_and_report(
-            challenge.model_copy(update={"notes": notes_from(events, hint=hint, wrong=wrong)}),
+            challenge.model_copy(update={"notes": notes, "ruled_out": ruled_out}),
             request,
             json_output=json_output,
             interactive=interactive,
@@ -254,6 +259,8 @@ def _print_summary(result: SolveResult) -> None:
         typer.echo(f"\nheld for approval: {runs}", err=True)
         for flag in flags:
             typer.echo(f"  {flag}", err=True)
+        if any(run.outcome.outcome == "solved" for run in result.runs):
+            typer.echo("  found by fewer attempts than --agree asks for", err=True)
         typer.echo(f"  runectl approve {last}\n  runectl resume {last} --wrong FLAG", err=True)
     else:
         typer.echo(f"\n{result.outcome}: {runs}", err=True)

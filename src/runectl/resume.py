@@ -7,15 +7,18 @@ from collections.abc import Iterable, Sequence
 from runectl.trace.events import Event, FlagDecision, ToolCall, ToolResultEvent
 
 _NOTES_CHARS = 40_000
+_EARLIER_CHARS = 4_000
 _COMMAND_CHARS = 1_500
 _OUTPUT_CHARS = 800
 
 
-def notes_from(events: Iterable[Event], *, hint: str = "", wrong: Sequence[str] = ()) -> str:
+def notes_from(
+    events: Iterable[Event], *, hint: str = "", wrong: Sequence[str] = (), earlier: str = ""
+) -> str:
     """Commands and clipped output of the earlier run, newest kept when space runs out.
 
-    Built from the trace without a model. A value seen here is not evidence in the new
-    run: the judge only accepts flags the new run's own commands print.
+    Built from the trace without a model. `earlier` is what that run had itself been told. A value
+    seen here is not evidence in the new run: the judge only accepts flags its own commands print.
     """
     rejected = dict.fromkeys(wrong, "the operator says it is wrong")
     steps: list[str] = []
@@ -50,6 +53,8 @@ def notes_from(events: Iterable[Event], *, hint: str = "", wrong: Sequence[str] 
             "is new, so files it wrote are gone; run again whatever is still needed.\n\n"
             + "\n\n".join(reversed(kept))
         )
+    if earlier:
+        parts.append(f"What that attempt had been told:\n{_clip(earlier, max(room, _EARLIER_CHARS))}")
     return "\n\n".join(parts)
 
 

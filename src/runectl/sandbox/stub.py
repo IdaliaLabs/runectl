@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from pathlib import Path
 
-from runectl.config import SANDBOX_WORKDIR
 from runectl.sandbox.base import ExecResult
 
 
@@ -56,13 +55,7 @@ class StubSandbox:
         self._require_started()
         self._fs[rel_path] = content
 
-    def put_inputs(self, files: Sequence[Path]) -> list[str]:
+    def put_inputs(self, files: Mapping[str, Path]) -> None:
         self._require_started()
-        landed: list[str] = []
-        for file in files:
-            content = file.read_bytes()
-            self._fs[file.name] = content
-            if file.name not in self._fs:  # pragma: no cover - defensive
-                raise RuntimeError(f"input did not land in sandbox: {file.name}")
-            landed.append(f"{SANDBOX_WORKDIR}/{file.name}")
-        return landed
+        for name, file in files.items():
+            self._fs[name] = file.read_bytes()

@@ -79,3 +79,23 @@ def test_flag_format_needs_wording_that_says_so() -> None:
     assert guess_flag_format("The flag looks like abc{...}") == r"abc\{.+\}"
     assert guess_flag_format("struct point {int x;}") is None
     assert guess_flag_format("Use json{a}") is None
+
+
+def test_a_long_line_of_text_is_a_description() -> None:
+    text = "Decode this. " + "word " * 100
+    assert resolve_challenge(text).description == text.strip()
+
+
+def test_files_keep_their_place_below_the_directory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("app/a.py", "lib/a.py"):
+        (tmp_path / "c" / name).parent.mkdir(parents=True)
+        (tmp_path / "c" / name).write_text(name)
+    (tmp_path / "extra.txt").write_text("x")
+    monkeypatch.chdir(tmp_path)
+    challenge = resolve_challenge("c", files=["extra.txt"])
+    assert set(challenge.inputs()) == {"app/a.py", "lib/a.py", "extra.txt"}
+    assert all(path.is_absolute() for path in challenge.files)
+
+    clash = resolve_challenge("text", files=["c/app/a.py", "c/lib/a.py"])
+    with pytest.raises(UsageError, match="would both be a.py"):
+        clash.inputs()
