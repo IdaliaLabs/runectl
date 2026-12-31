@@ -1,0 +1,773 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<!--CSP-->
+<title>runectl</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32,12 L32,34 L16,52 M32,34 L48,52' fill='none' stroke='%23808080' stroke-width='9' stroke-linejoin='round'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#fff,#0e0e0e);--side:light-dark(#f6f6f6,#151515);--ink:light-dark(#111,#ededed);
+  --dim:light-dark(#5c5c5c,#9d9d9d);--line:light-dark(#dcdcdc,#2e2e2e);--code:light-dark(#f4f4f4,#171717);
+  --accent:light-dark(#0b6e4f,#4fd1a5);
+  --sans:system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:var(--bg);color:var(--ink);font:15px/1.55 var(--sans);-webkit-text-size-adjust:100%}
+body{margin:0}
+a{color:inherit}
+h1{font-size:1.45rem;line-height:1.25;margin:0 0 .25rem;overflow-wrap:anywhere}
+h2{font-size:.95rem;margin:2rem 0 .6rem}
+p{margin:.4rem 0}
+button,input,textarea,select{font:inherit;color:inherit}
+button{background:var(--bg);border:1px solid var(--line);border-radius:3px;padding:.3rem .8rem;cursor:pointer}
+button:hover{border-color:var(--ink)}
+button.main{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:600}
+button.quiet{border:0;background:none;padding:.2rem 0;color:var(--dim);text-decoration:underline}
+button:disabled{opacity:.5;cursor:default}
+input,textarea,select{background:var(--bg);border:1px solid var(--line);border-radius:3px;padding:.35rem .55rem;max-width:100%}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+pre,code,.mono{font-family:var(--mono);font-size:.85rem}
+pre{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.dim{color:var(--dim)}
+.small{font-size:.85rem}
+.row{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+/* status: word plus shape, so colour is never the only difference */
+.st{display:inline-flex;align-items:center;gap:.4em;white-space:nowrap}
+.st::before{content:"";width:.6em;height:.6em;flex:none;border:2px solid var(--dim);box-sizing:content-box;transform:scale(.85)}
+.st.solved::before{border-radius:50%;background:var(--accent);border-color:var(--accent)}
+.st.held::before{border-color:var(--accent);transform:rotate(45deg) scale(.8)}
+.st.failed::before{border:0;width:.8em;height:.8em;background:linear-gradient(45deg,transparent 42%,var(--ink) 42% 58%,transparent 58%),linear-gradient(-45deg,transparent 42%,var(--ink) 42% 58%,transparent 58%)}
+.st.running::before{border-radius:50%;border-color:var(--ink);background:linear-gradient(90deg,var(--ink) 50%,transparent 50%)}
+.st.stopped::before{background:var(--dim)}
+.st.solved{color:var(--accent);font-weight:600}
+.st.held{font-weight:600}
+
+.app{display:grid;grid-template-columns:19rem minmax(0,1fr);min-height:100vh}
+nav{background:var(--side);border-right:1px solid var(--line);position:sticky;top:0;height:100vh;display:flex;flex-direction:column}
+.brand{display:flex;align-items:center;gap:.5rem;padding:.8rem 1rem;font-weight:700}
+.brand svg{width:22px;height:22px}
+.brand button{margin-left:auto;font-weight:400}
+.tools{padding:0 1rem .7rem;display:flex;flex-direction:column;gap:.5rem;border-bottom:1px solid var(--line)}
+.tools a{text-decoration:none}
+.newbtn{display:block;text-align:center;padding:.35rem;border:1px solid var(--ink);border-radius:3px;font-weight:600}
+.runs{list-style:none;margin:0;padding:0;overflow:auto;flex:1}
+.runs a{display:block;padding:.55rem 1rem;text-decoration:none;border-bottom:1px solid var(--line);border-left:3px solid transparent}
+.runs a:hover{background:var(--bg)}
+.runs a[aria-current]{background:var(--bg);border-left-color:var(--ink)}
+.runs .top{display:flex;justify-content:space-between;gap:.5rem;font-weight:600}
+.runs .top .age{font-weight:400;white-space:nowrap}
+.runs .top span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.runs .sub{display:flex;gap:.7rem;font-size:.82rem;color:var(--dim)}
+.runs .sub .age{margin-left:auto}
+main{padding:1.5rem 2rem 8rem;min-width:0}
+.col{max-width:54rem;margin:0 auto}
+.back{display:none}
+
+.flag{border:2px solid var(--accent);padding:.7rem .9rem;margin:1rem 0;display:flex;gap:.8rem;align-items:center;flex-wrap:wrap}
+.flag code{font-size:1.05rem;font-weight:600;overflow-wrap:anywhere;flex:1 1 14rem;min-width:0}
+.flag.held{border-style:dashed}
+.flag.held .row{flex-basis:100%}
+.flag.held input{flex:1 1 12rem}
+dl.facts{display:flex;flex-wrap:wrap;gap:.4rem 2rem;margin:.9rem 0}
+dl.facts div{display:flex;flex-direction:column}
+dt{font-size:.78rem;color:var(--dim)}
+dd{margin:0;font-variant-numeric:tabular-nums}
+
+.path{margin:0;padding:0;list-style:none;border-top:1px solid var(--line)}
+.path button{display:grid;grid-template-columns:4.2rem minmax(0,1fr);gap:.6rem;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:.45rem 0}
+.path button:hover{background:var(--code)}
+
+.timeline{list-style:none;margin:0;padding:0}
+.timeline>li{border-top:1px solid var(--line);padding:.9rem 0;scroll-margin-top:1rem;display:grid;grid-template-columns:4.2rem minmax(0,1fr);gap:.6rem}
+.timeline>li.here{box-shadow:-.75rem 0 0 var(--bg),-.95rem 0 0 var(--ink)}
+.num{font-size:.82rem;color:var(--dim);font-variant-numeric:tabular-nums;padding-top:.15rem}
+.body>*+*{margin-top:.5rem}
+.reason{font-size:1rem;margin:0}
+.cmd{border-left:3px solid var(--ink);background:var(--code);padding:.5rem .7rem}
+.out{padding:0 .7rem;border-left:3px solid var(--line);color:var(--dim)}
+.desc pre{font:inherit}
+.out.err{border-left-style:dashed;border-left-color:var(--ink)}
+.meta{display:flex;flex-wrap:wrap;gap:.2rem 1rem;font-size:.8rem;color:var(--dim)}
+.meta .new{color:var(--ink);font-weight:600}
+.body img{max-width:100%;border:1px solid var(--line)}
+summary{cursor:pointer;color:var(--dim);font-size:.85rem}
+.verdict{border:2px solid var(--ink);padding:.7rem .9rem}
+.verdict.finalized{border-color:var(--accent)}
+.verdict.pending{border-style:dashed;border-color:var(--accent)}
+.verdict>*+*{margin-top:.5rem}
+.verdict h3{margin:0;font-size:.95rem}
+.verdict .value{font-weight:600;overflow-wrap:anywhere}
+.rejected .value{text-decoration:line-through}
+
+.bar{position:fixed;bottom:0;left:19rem;right:0;background:var(--bg);border-top:1px solid var(--line);padding:.55rem 2rem;display:flex;gap:.6rem;align-items:center}
+.bar input[type=range]{flex:1;min-width:4rem;padding:0;border:0;accent-color:var(--ink)}
+.bar span{font-size:.82rem;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.latest{position:fixed;right:1.5rem;bottom:1.2rem}
+
+.drop{border:1px dashed var(--dim);padding:.4rem;margin:1rem 0}
+.drop.over{border:2px solid var(--accent);padding:calc(.4rem - 1px)}
+.drop textarea{width:100%;min-height:14rem;border:0;resize:vertical;font-size:1rem}
+.files{list-style:none;margin:0;padding:0}
+.files li{display:flex;gap:.8rem;padding:.15rem .5rem;border-top:1px solid var(--line)}
+.files button{margin-left:auto}
+details.options{margin:1rem 0}
+.options label{display:block;margin:.8rem 0}
+.options label>input,.options label>select{display:block;width:100%;max-width:24rem;margin-top:.2rem}
+fieldset{border:0;border-top:1px solid var(--line);padding:.5rem 0;margin:0;max-height:16rem;overflow:auto}
+fieldset label{display:flex;gap:.5rem;margin:.15rem 0;align-items:baseline;flex-wrap:wrap}
+.notice{border-left:3px solid var(--ink);padding:.4rem .8rem;margin:.8rem 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.notice code{background:var(--code);padding:.1rem .35rem}
+
+.board{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.board th,.board td{text-align:left;padding:.4rem .8rem .4rem 0;border-bottom:1px solid var(--line);vertical-align:top}
+.board th{font-size:.78rem;color:var(--dim);font-weight:400}
+.board{table-layout:fixed}
+.board th:nth-child(2){width:7.5rem}.board th:nth-child(3),.board th:nth-child(4){width:4.5rem;text-align:right}
+.board td.n{text-align:right}
+.board .name{overflow-wrap:anywhere}
+
+.export .app{display:block}
+.export .bar{left:0}
+.export nav,.export .back{display:none}
+.export .top-bar{display:flex;align-items:center;gap:.5rem;font-weight:700;margin-bottom:1.5rem}
+.top-bar svg{width:22px;height:22px}
+.top-bar button{margin-left:auto;font-weight:400}
+
+@media (max-width:760px){
+  .app{display:block}
+  nav{position:static;height:auto;min-height:100vh;border:0}
+  .runs{overflow:visible}
+  body:not(.export)[data-view=list] main,body[data-view=page] nav{display:none}
+  main{padding:1rem 1rem 8rem}
+  .back{display:inline-block;margin-bottom:.8rem}
+  .timeline>li{grid-template-columns:minmax(0,1fr);gap:.2rem}
+  .timeline>li.here{box-shadow:-.6rem 0 0 var(--bg),-.75rem 0 0 var(--ink)}
+  .bar{left:0;padding:.5rem .6rem;gap:.35rem}
+  .bar button{padding:.3rem .55rem}
+  .bar .pos{display:none}
+  .latest{right:.8rem}
+  .board .hide-narrow{display:none}
+}
+@media (prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+</style>
+</head>
+<body data-view="list">
+<div class="app">
+<nav aria-label="Runs"></nav>
+<main id="main" tabindex="-1"></main>
+</div>
+<!--DATA-->
+<script>
+"use strict";
+const embedded = document.getElementById("run-data");
+const main = document.querySelector("main");
+const nav = document.querySelector("nav");
+
+function h(tag, attrs, ...children) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs || {})) {
+    if (value === false || value == null) continue;
+    if (key.startsWith("on")) el.addEventListener(key.slice(2), value);
+    else el.setAttribute(key, value === true ? "" : value);
+  }
+  // Strings become text nodes: nothing from a trace is ever parsed as markup.
+  el.append(...children.flat(Infinity).filter(c => c != null && c !== false && c !== ""));
+  return el;
+}
+function mark() {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  const path = document.createElementNS(ns, "path");
+  svg.setAttribute("viewBox", "0 0 64 64");
+  svg.setAttribute("aria-hidden", "true");
+  for (const [k, v] of [["d", "M32,12 L32,34 L16,52 M32,34 L48,52"], ["fill", "none"], ["stroke", "currentColor"],
+                        ["stroke-width", "9"], ["stroke-linejoin", "round"]]) path.setAttribute(k, v);
+  svg.append(path);
+  return svg;
+}
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch { /* private window */ } },
+};
+function themeButton() {
+  return h("button", {class: "quiet", type: "button", onclick() {
+    const root = document.documentElement;
+    const dark = root.dataset.theme ? root.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+    root.dataset.theme = dark ? "light" : "dark";
+    store.set("runectl-theme", root.dataset.theme);
+  }}, "Light / dark");
+}
+if (store.get("runectl-theme")) document.documentElement.dataset.theme = store.get("runectl-theme");
+
+const money = n => "$" + (n || 0).toFixed(n && n < 0.1 ? 3 : 2);
+const span = s => s < 60 ? Math.round(s) + " s" : s < 3600 ? Math.floor(s / 60) + " min " + Math.round(s % 60) + " s"
+  : Math.floor(s / 3600) + " h " + Math.round(s % 3600 / 60) + " min";
+function age(ts) {
+  const s = Date.now() / 1000 - ts;
+  return s < 60 ? "now" : s < 3600 ? Math.floor(s / 60) + " min" : s < 86400 ? Math.floor(s / 3600) + " h" : Math.floor(s / 86400) + " d";
+}
+const OUTCOMES = {solved: ["solved", "Solved"], candidate: ["held", "Held for approval"], held: ["held", "Held"],
+  exhausted: ["failed", "Not solved"], error: ["failed", "Error"], failed: ["failed", "Failed"],
+  stopped: ["stopped", "Stopped"], running: ["running", "Running"], open: ["stopped", "Open"], skipped: ["stopped", "Skipped"]};
+function status(outcome) {
+  const [kind, word] = OUTCOMES[outcome || "running"] || ["stopped", String(outcome)];
+  return h("span", {class: "st " + kind}, word);
+}
+
+let token = "";
+async function api(path, body) {
+  const headers = {"X-Runectl-Token": token};
+  if (body) headers["Content-Type"] = "application/json";
+  const res = await fetch("/api/" + path, {method: body ? "POST" : "GET", headers, body: body ? JSON.stringify(body) : undefined});
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+
+/* ---------- text blocks ---------- */
+function clipped(text, cls, lines, chars) {
+  const all = String(text).replace(/\s+$/, "");
+  const pre = h("pre", {}, all);
+  const box = h("div", {class: cls}, pre);
+  const parts = all.split("\n");
+  if (parts.length > lines || all.length > chars) {
+    const short = parts.slice(0, lines).join("\n").slice(0, chars) + " …";
+    pre.textContent = short;
+    let open = false;
+    const label = "Show all " + (parts.length > lines ? parts.length + " lines" : all.length + " characters");
+    box.append(h("button", {class: "quiet", type: "button", "aria-expanded": "false", onclick(e) {
+      open = !open;
+      pre.textContent = open ? all : short;
+      e.target.textContent = open ? "Show less" : label;
+      e.target.setAttribute("aria-expanded", String(open));
+    }}, label));
+  }
+  return box;
+}
+function copyButton(text) {
+  return h("button", {type: "button", onclick(e) {
+    navigator.clipboard.writeText(text).then(() => { e.target.textContent = "Copied"; },
+      () => { e.target.textContent = "Select the text to copy"; });
+    setTimeout(() => { e.target.textContent = "Copy"; }, 1600);
+  }}, "Copy");
+}
+
+/* ---------- run view ---------- */
+let view = null;      // state of the run on screen
+let timer = 0;        // live poll or list refresh for the current route
+let playTimer = 0;
+
+function newView(run) {
+  return {run, seq: 0, events: [], steps: new Map(), seqStep: new Map(), reasons: new Map(), progress: new Map(),
+          cost: 0, maxStep: 0, model: run.model, playing: false, at: -1,
+          head: h("header"), path: h("section"), list: h("ol", {class: "timeline", "aria-label": "Steps"}), bar: null};
+}
+function item(label, cls) {
+  const body = h("div", {class: "body"});
+  const li = h("li", {class: cls, tabindex: "-1"}, h("div", {class: "num"}, label === view.label ? "" : label), body);
+  view.label = label;
+  view.list.append(li);
+  return {li, body};
+}
+function step(n) {
+  let s = view.steps.get(n);
+  if (!s) {
+    s = item("Step " + n, "step");
+    s.reason = h("p", {class: "reason"});
+    s.think = h("div");
+    s.cmd = h("div");
+    s.out = h("div");
+    s.cost = h("span");
+    s.time = h("span");
+    s.learned = h("span");
+    s.tool = h("span");
+    s.body.append(s.reason, s.think, s.cmd, s.out, h("div", {class: "meta"}, s.learned, s.tool, s.time, s.cost));
+    s.spent = 0;
+    view.steps.set(n, s);
+  }
+  return s;
+}
+function command(args) {
+  if (args.command) return String(args.command);
+  if (args.filename != null && args.content != null) return "# write " + args.filename + "\n" + args.content;
+  return Object.entries(args).filter(([k]) => k !== "reasoning")
+    .map(([k, v]) => k + ": " + (typeof v === "string" ? v : JSON.stringify(v))).join("\n");
+}
+function note(label, ...children) { item(label, "note").body.append(...children); }
+function verdictBlock(kind, title, ...children) {
+  return h("div", {class: "verdict " + kind}, h("h3", {}, title), ...children);
+}
+
+const apply = {
+  "run.started"(d) { view.model = d.model; },
+  "triage.result"(d) {
+    const text = Object.entries(d.findings).map(([c, out]) => "$ " + c + "\n" + out).join("\n");
+    note("Start", h("details", {}, h("summary", {}, "First look at the files, before the model was asked"),
+      clipped(text, "out", 30, 3000)));
+  },
+  "cost.updated"(d) {
+    view.cost = d.cumulative_cost_usd;
+    if (d.step != null) { const s = step(d.step); s.spent += d.cost_usd; s.cost.textContent = money(s.spent); }
+  },
+  "llm.thinking"(d) {
+    step(d.step).think.replaceChildren(h("details", {}, h("summary", {}, "Model thinking"), clipped(d.text, "out", 20, 2000)));
+  },
+  "llm.response"(d) {
+    view.maxStep = Math.max(view.maxStep, d.step);
+    if (!d.tool_call && d.text_chars) step(d.step).reason.textContent = "Replied with text and ran nothing.";
+    // Submitting a flag has no tool.call of its own; the judge's events follow.
+    if (d.tool_call?.name === "submit_flag") step(d.step).reason.textContent = "Submitted a flag to the judge.";
+  },
+  "tool.call"(d) {
+    const s = step(d.step);
+    view.maxStep = Math.max(view.maxStep, d.step);
+    const why = d.arguments.reasoning;
+    if (why) { s.reason.textContent = why; view.reasons.set(d.step, String(why)); }
+    s.cmd.replaceChildren(clipped(command(d.arguments), "cmd", 10, 700));
+    s.tool.textContent = d.tool;
+  },
+  "tool.result"(d, seq) {
+    const s = step(d.step);
+    view.seqStep.set(seq, d.step);
+    const text = [d.stdout, d.stderr].filter(Boolean).join("\n");
+    s.out.replaceChildren(
+      d.kind === "blocked" ? h("p", {class: "small"}, "Not run:") : "",
+      d.exit_code ? h("p", {class: "small dim"}, "Exit code " + d.exit_code) : "",
+      clipped(text || "(no output)", d.ok ? "out" : "out err", 10, 900));
+    if (d.image) s.out.append(h("img", {src: d.image, alt: "Image the model looked at in step " + d.step}));
+    s.time.textContent = d.duration_s >= 0.05 ? d.duration_s.toFixed(1) + " s" : "";
+  },
+  "progress.scored"(d) {
+    const s = step(d.step);
+    view.progress.set(d.step, d.delta);
+    s.learned.textContent = d.delta > 0 ? "Learned something new" : "Nothing new";
+    s.learned.className = d.delta > 0 ? "new" : "";
+  },
+  "strategy.shift"(d) {
+    note("Step " + d.step, h("p", {class: "reason"}, "Told to change approach."), clipped(d.evidence_summary, "out", 4, 400));
+  },
+  "budget.blocked"(d) { note("Step " + d.step, h("p", {}, "Command refused: " + d.reason)); },
+  "budget.exhausted"(d) {
+    note("Step " + d.step, h("p", {class: "reason"}, "Spending limit reached: " + money(d.spent_usd) + " of " + money(d.limit_usd) + "."));
+  },
+  "error"(d) { note("Error", h("p", {class: "reason"}, d.kind), clipped(d.message, "out err", 8, 800)); },
+  "flag.candidate"(d) {
+    note("Step " + d.step, verdictBlock("candidate", "Flag candidate",
+      h("div", {class: "value mono"}, d.flag), h("p", {}, d.how_found)));
+  },
+  "flag.reviewed"(d) {
+    note("Step " + d.step, verdictBlock("review", d.sound ? "Second opinion: the evidence holds" : "Second opinion: doubts",
+      h("p", {}, d.reason)));
+  },
+  "flag.rederived"(d) {
+    const title = d.errored ? "Proof failed to run" : d.matched ? "Proof: run again, same flag" : "Proof: run again, flag did not come back";
+    const from = view.seqStep.get(d.source_seq);
+    note("Step " + d.step, verdictBlock("review", title,
+      h("p", {class: "small dim"}, "The judge ran this command again" + (from ? " (from step " + from + ")" : "") + "."),
+      clipped(d.command, "cmd", 8, 600), clipped(d.stdout || d.stderr || "(no output)", "out", 6, 500)));
+    if (d.matched) view.proof = from;
+  },
+  "flag.decision"(d) {
+    const title = {finalized: "Flag accepted", pending: "Flag held for approval", rejected: "Flag rejected"}[d.decision];
+    note("Step " + d.step, verdictBlock(d.decision, title + (d.by && d.by !== "judge" ? " by " + d.by : ""),
+      h("div", {class: "value mono"}, d.flag), h("p", {}, d.reason)));
+    if (d.decision === "finalized") view.solvedAt = d.step;
+  },
+  "run.finished"() {},
+};
+
+function applyEvents(events) {
+  for (const e of events) {
+    view.seq = Math.max(view.seq, e.seq);
+    view.events.push(e);
+    if (apply[e.type]) apply[e.type](e.data, e.seq);
+  }
+}
+
+function jump(n) {
+  stopPlay(true);
+  const s = view.steps.get(n);
+  if (!s) return;
+  view.list.querySelector(".here")?.classList.remove("here");
+  s.li.classList.add("here");
+  s.li.scrollIntoView({block: "start"});
+  s.li.focus({preventScroll: true});
+}
+
+function drawPath() {
+  const end = view.solvedAt;
+  view.path.replaceChildren();
+  if (view.run.outcome !== "solved" || !end) return;
+  const good = [...view.progress].filter(([n, delta]) => delta > 0 && n <= end);
+  const must = view.proof && view.steps.has(view.proof) ? view.proof : null;
+  const rest = good.filter(([n]) => n !== must).sort((a, b) => b[1] - a[1] || b[0] - a[0]).slice(0, must ? 3 : 4);
+  const chosen = [...new Set([...rest.map(([n]) => n), ...(must ? [must] : [])])].sort((a, b) => a - b);
+  if (!chosen.length) return;
+  view.path.append(h("h2", {}, "How this was solved"), h("ol", {class: "path"}, chosen.map(n =>
+    h("li", {}, h("button", {type: "button", onclick: () => jump(n)},
+      h("span", {class: "num"}, "Step " + n),
+      h("span", {}, view.reasons.get(n) || "Ran " + view.steps.get(n).tool.textContent))))));
+}
+
+function drawHead() {
+  const run = view.run;
+  const running = !run.finished_at;
+  const cost = running ? view.cost : run.cost_usd;
+  const fact = (k, v) => h("div", {}, h("dt", {}, k), h("dd", {}, v));
+  const parts = [
+    h("h1", {}, run.challenge_name),
+    h("div", {class: "row"}, status(run.outcome), h("span", {class: "dim"}, run.category),
+      view.stoppable ? h("button", {type: "button", onclick: e => act(e, "stop", {})}, "Stop") : ""),
+  ];
+  if (view.held.length) {
+    for (const flag of view.held) {
+      const hint = h("input", {type: "text", placeholder: "Hint for the next attempt (optional)", "aria-label": "Hint for the next attempt"});
+      parts.push(h("div", {class: "flag held"}, h("code", {}, flag), copyButton(flag),
+        h("div", {class: "row"}, h("button", {class: "main", type: "button", onclick: e => act(e, "approve", {flag})}, "Approve"),
+          hint, h("button", {type: "button", onclick: e => act(e, "resume", {wrong: flag, hint: hint.value})}, "Wrong, keep going"))));
+    }
+  } else if (run.flag && run.outcome === "solved") {
+    parts.push(h("div", {class: "flag"}, h("code", {}, run.flag), copyButton(run.flag)));
+  } else if (!embedded && !running && run.outcome !== "solved") {
+    const hint = h("input", {type: "text", placeholder: "What should it know?", "aria-label": "Hint"});
+    parts.push(h("div", {class: "row"}, hint, h("button", {type: "button", onclick: e => act(e, "resume", {hint: hint.value})}, "Try again with this hint")));
+  }
+  parts.push(h("p", {class: "small", role: "alert", id: "act-error"}));
+  parts.push(h("dl", {class: "facts"}, fact("Model", view.model), fact("Steps", String(running ? view.maxStep : run.steps_used)),
+    fact("Cost", money(cost)), fact("Duration", span((run.finished_at || Date.now() / 1000) - run.started_at))));
+  if (run.description || run.files.length) {
+    parts.push(h("h2", {}, "Challenge"),
+      run.description ? clipped(run.description, "desc", 6, 500) : "",
+      run.files.length ? h("p", {class: "small dim"}, "Files: " + run.files.join(", ")) : "");
+  }
+  view.head.replaceChildren(...parts);
+}
+
+async function act(e, action, body) {
+  const button = e.target;
+  button.disabled = true;
+  try {
+    const res = await api("runs/" + view.run.run_id + "/" + action, body);
+    if (action === "resume" && res.run_id) location.hash = "#/run/" + res.run_id;
+    else route();
+  } catch (err) {
+    button.disabled = false;
+    document.getElementById("act-error").textContent = err.message;
+  }
+}
+
+/* ---------- play ---------- */
+function transport() {
+  const slider = h("input", {type: "range", min: "1", value: "1", "aria-label": "Position in the run",
+    oninput: e => { pause(); seek(Number(e.target.value) - 1); }});
+  const toggle = h("button", {class: "main", type: "button", "aria-label": "Play", onclick: togglePlay}, "Play");
+  const pos = h("span", {class: "pos"});
+  const all = h("button", {type: "button", hidden: true, onclick: () => stopPlay(true)}, "Show all");
+  view.bar = {slider, toggle, pos, all};
+  return h("div", {class: "bar", role: "group", "aria-label": "Playback"}, toggle,
+    h("button", {type: "button", "aria-label": "Previous step", onclick: () => { pause(); seek(view.at - 1); }}, "←"),
+    h("button", {type: "button", "aria-label": "Next step", onclick: () => { pause(); seek(view.playing || view.at >= 0 ? view.at + 1 : 0); }}, "→"),
+    slider, pos, all);
+}
+function seek(i) {
+  const items = view.list.children;
+  if (!items.length) return;
+  view.at = Math.max(0, Math.min(i, items.length - 1));
+  [...items].forEach((li, k) => { li.hidden = k > view.at; li.classList.toggle("here", k === view.at); });
+  view.path.hidden = true;
+  view.bar.all.hidden = false;
+  view.bar.slider.max = String(items.length);
+  view.bar.slider.value = String(view.at + 1);
+  view.bar.pos.textContent = (view.at + 1) + " / " + items.length;
+  items[view.at].scrollIntoView({block: items[view.at].offsetHeight > innerHeight - 100 ? "start" : "center"});
+}
+function pause() {
+  clearTimeout(playTimer);
+  if (!view?.bar) return;
+  view.playing = false;
+  view.bar.toggle.textContent = "Play";
+  view.bar.toggle.setAttribute("aria-label", "Play");
+}
+function advance() {
+  if (view.at >= view.list.children.length - 1) { pause(); return; }
+  seek(view.at + 1);
+  schedule();
+}
+function schedule() {
+  // Reading speed: about 25 characters a second of what is on screen, within bounds.
+  const length = view.list.children[view.at].innerText.length;
+  playTimer = setTimeout(advance, Math.max(1800, Math.min(7000, length * 40)));
+}
+function togglePlay() {
+  if (view.playing) { pause(); return; }
+  view.playing = true;
+  view.bar.toggle.textContent = "Pause";
+  view.bar.toggle.setAttribute("aria-label", "Pause");
+  if (view.at < 0 || view.at >= view.list.children.length - 1) seek(0);
+  schedule();
+}
+function stopPlay(showAll) {
+  pause();
+  if (!view?.bar || !showAll) return;
+  view.at = -1;
+  for (const li of view.list.children) { li.hidden = false; li.classList.remove("here"); }
+  view.path.hidden = false;
+  view.bar.all.hidden = true;
+  view.bar.slider.value = "1";
+  view.bar.pos.textContent = "";
+}
+addEventListener("keydown", e => {
+  if (!view?.bar || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.target.closest("textarea,select,summary,a,input:not([type=range])")) return;
+  if (e.key === " " && !e.target.closest("button")) { e.preventDefault(); togglePlay(); }
+  else if (e.key === "ArrowRight") { e.preventDefault(); pause(); seek(view.at + 1); }
+  else if (e.key === "ArrowLeft") { e.preventDefault(); pause(); seek(view.at - 1); }
+});
+
+function showRun(data, extra) {
+  view = newView(data.run);
+  view.held = extra.held || [];
+  view.stoppable = extra.stoppable;
+  applyEvents(data.events);
+  drawHead();
+  drawPath();
+  const col = h("div", {class: "col"},
+    embedded ? h("div", {class: "top-bar"}, mark(), "runectl", themeButton()) : h("a", {class: "back", href: "#/"}, "← All runs"),
+    view.head, view.path, h("h2", {}, "What happened"), view.list,
+    view.list.children.length ? "" : h("p", {class: "dim"}, "Waiting for the first step."));
+  main.replaceChildren(col);
+  if (data.run.finished_at) main.append(transport());
+}
+
+async function openRun(id, mine) {
+  const data = await api("runs/" + id);
+  if (mine !== routeId) return;
+  showRun(data, data);
+  if (data.run.finished_at) return;
+  const latest = h("button", {class: "latest main", type: "button", hidden: true, onclick() {
+    view.list.lastElementChild?.scrollIntoView({block: "end"});
+    latest.hidden = true;
+  }}, "Jump to latest");
+  main.append(latest);
+  const atEnd = () => view.list.getBoundingClientRect().bottom <= innerHeight + 40;
+  onscroll = () => { if (atEnd()) latest.hidden = true; };
+  const poll = async () => {
+    let next;
+    try { next = await api("runs/" + id + "?after=" + view.seq); }
+    catch { timer = setTimeout(poll, 3000); return; }
+    if (mine !== routeId) return;
+    if (next.run.finished_at) { openRun(id, mine); return; }
+    view.run = next.run;
+    view.stoppable = next.stoppable;
+    if (next.events.length) {
+      main.querySelector(".col > p.dim")?.remove();
+      applyEvents(next.events);
+      if (!atEnd()) latest.hidden = false;
+    }
+    // The header is rebuilt only while no one is using it.
+    if (!view.head.contains(document.activeElement)) drawHead();
+    timer = setTimeout(poll, 1000);
+  };
+  timer = setTimeout(poll, 1000);
+}
+
+/* ---------- new run ---------- */
+async function openNew(mine) {
+  let files = [];
+  const list = h("ul", {class: "files"});
+  const error = h("div", {role: "alert"});
+  const setup = h("div");
+  const drawFiles = () => list.replaceChildren(...files.map(f => h("li", {}, h("span", {class: "mono"}, f.name),
+    h("span", {class: "dim small"}, Math.ceil(f.size / 1024) + " KB"),
+    h("button", {class: "quiet", type: "button", onclick: () => { files = files.filter(x => x !== f); drawFiles(); }}, "Remove"))));
+  const add = more => {
+    for (const f of more) if (!files.some(x => x.name === f.name)) files.push(f);
+    drawFiles();
+  };
+  const text = h("textarea", {"aria-label": "Challenge text", placeholder: "Paste the challenge, or drop files here",
+    onkeydown: e => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) go.click(); }});
+  const picker = h("input", {type: "file", multiple: true, hidden: true, onchange: e => { add(e.target.files); e.target.value = ""; }});
+  const drop = h("div", {class: "drop",
+    ondragover: e => { e.preventDefault(); drop.classList.add("over"); },
+    ondragleave: () => drop.classList.remove("over"),
+    ondrop: e => { e.preventDefault(); drop.classList.remove("over"); add(e.dataTransfer.files); },
+  }, text, list);
+  const name = h("input", {type: "text", placeholder: "taken from the text"});
+  const category = h("select", {}, h("option", {value: ""}, "Guess from the challenge"),
+    ["crypto", "forensics", "misc", "network", "osint", "pwn", "rev", "web"].map(c => h("option", {value: c}, c)));
+  const attempts = h("input", {type: "number", min: "1", max: "50", placeholder: "1"});
+  const cost = h("input", {type: "number", min: "0", step: "0.1", placeholder: "0.50"});
+  const hint = h("input", {type: "text"});
+  const other = h("input", {type: "text", placeholder: "local/NAME or openrouter/VENDOR/NAME"});
+  const models = h("fieldset", {}, h("legend", {class: "sr"}, "Models"));
+  const go = h("button", {class: "main", type: "button", async onclick() {
+    error.replaceChildren();
+    if (!text.value.trim() && !files.length) { error.replaceChildren(h("div", {class: "notice"}, "Paste the challenge or add a file first.")); text.focus(); return; }
+    go.disabled = true;
+    go.textContent = "Starting…";
+    try {
+      const chosen = [...models.querySelectorAll("input:checked")].map(i => i.value);
+      if (other.value.trim()) chosen.push(other.value.trim());
+      const read = f => new Promise((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve({name: f.name, data: String(r.result).split(",")[1] || ""});
+        r.onerror = () => reject(r.error);
+        r.readAsDataURL(f);
+      });
+      const res = await api("solve", {description: text.value, files: await Promise.all(files.map(read)), name: name.value,
+        category: category.value, attempts: attempts.value, max_cost: cost.value, hint: hint.value, models: chosen});
+      location.hash = res.run_id ? "#/run/" + res.run_id : "#/";
+    } catch (err) {
+      error.replaceChildren(h("div", {class: "notice"}, err.message));
+      go.disabled = false;
+      go.textContent = "Solve";
+    }
+  }}, "Solve");
+  const field = (label, input) => h("label", {}, label, input);
+  main.replaceChildren(h("div", {class: "col"}, h("a", {class: "back", href: "#/"}, "← All runs"),
+    h("h1", {}, "New challenge"),
+    h("p", {class: "dim"}, "runectl works on it in a Docker sandbox and shows every command it runs."),
+    setup, drop, picker,
+    h("div", {class: "row"}, go, h("button", {type: "button", onclick: () => picker.click()}, "Add files")),
+    error,
+    h("details", {class: "options"}, h("summary", {}, "Options"),
+      field("Name", name), field("Category", category), field("Spending limit per attempt, USD (0 for none)", cost),
+      field("Attempts per model", attempts), field("Hint", hint),
+      h("p", {}, "Models (none ticked: the default for the stored key). Prices are USD per million tokens, in / out."), models,
+      field("Other model", other))));
+  text.focus({preventScroll: true});
+
+  const [state, known] = await Promise.all([api("setup"), api("models")]);
+  if (mine !== routeId) return;
+  const need = (what, how) => h("div", {class: "notice"}, what + " ", how ? h("code", {}, how) : "");
+  const missing = [];
+  if (!state.docker) missing.push(need("Docker is not reachable. Start Docker Desktop or the Docker daemon, then reload this page."));
+  else if (!state.image) missing.push(need("The sandbox image " + state.image_tag + " is not built. Run", "runectl arena build"));
+  if (!Object.values(state.keys).some(Boolean)) missing.push(need("No provider key is stored. Run", "runectl keys set anthropic"),
+    h("p", {class: "small dim"}, "openai, google and openrouter work the same way. A local server needs no key."));
+  setup.replaceChildren(...missing);
+  models.append(...known.sort((a, b) => b.has_key - a.has_key).map(m => h("label", {},
+    h("input", {type: "checkbox", value: m.id, disabled: !m.has_key}), h("span", {class: "mono"}, m.id),
+    h("span", {class: "dim small"}, m.has_key ? money(m.price_in) + " / " + money(m.price_out) : "no " + m.provider + " key"))));
+}
+
+/* ---------- events board ---------- */
+function drawBoard(events, slug) {
+  const event = events.find(e => e.slug === slug) || events[0];
+  const col = h("div", {class: "col"}, h("a", {class: "back", href: "#/"}, "← All runs"));
+  main.replaceChildren(col);
+  if (!event) { col.append(h("h1", {}, "Events"), h("p", {class: "dim"}, "No event yet. runectl ctf creates one.")); return; }
+  const challenges = event.challenges;
+  const solved = challenges.filter(c => c.status === "solved");
+  const points = list => list.reduce((sum, c) => sum + (c.value || 0), 0);
+  if (events.length > 1) col.append(h("div", {class: "row small"}, events.map(e =>
+    h("a", {href: "#/events/" + encodeURIComponent(e.slug), "aria-current": e === event ? "page" : false}, e.name || e.slug))));
+  col.append(h("h1", {}, event.name || event.slug),
+    h("p", {class: "dim"}, (event.finished_at ? "Finished" : "In progress") + " · " + (event.url || "")),
+    h("dl", {class: "facts"},
+      h("div", {}, h("dt", {}, "Solved"), h("dd", {}, solved.length + " of " + challenges.length)),
+      h("div", {}, h("dt", {}, "Points"), h("dd", {}, points(solved) + " of " + points(challenges))),
+      h("div", {}, h("dt", {}, "Cost"), h("dd", {}, money(challenges.reduce((s, c) => s + (c.cost_usd || 0), 0))))));
+  const groups = new Map();
+  for (const c of challenges) groups.set(c.category, [...(groups.get(c.category) || []), c]);
+  for (const [category, group] of groups) {
+    col.append(h("h2", {}, category), h("table", {class: "board"},
+      h("thead", {}, h("tr", {}, h("th", {}, "Challenge"), h("th", {}, "Status"), h("th", {class: "hide-narrow"}, "Solves"), h("th", {}, "Points"))),
+      h("tbody", {}, group.sort((a, b) => a.value - b.value).map(c => h("tr", {},
+        h("td", {class: "name"}, c.name,
+          h("div", {class: "small dim"}, (c.run_ids || []).map((id, i) => [h("a", {href: "#/run/" + encodeURIComponent(id)}, "run " + (i + 1)), " "]),
+            c.submitted ? "submitted: " + c.submitted + " " : "", c.note || ""),
+          c.flag ? h("div", {class: "mono small"}, c.flag) : ""),
+        h("td", {}, status(c.status)), h("td", {class: "n hide-narrow"}, String(c.solves ?? "")), h("td", {class: "n"}, String(c.value)))))));
+  }
+}
+
+/* ---------- list and routing ---------- */
+let all = {runs: [], events: []};
+let filter = "";
+const listEl = h("ul", {class: "runs"});
+const eventsLink = h("a", {href: "#/events", hidden: true}, "Events");
+
+function drawList() {
+  const current = location.hash.replace("#/run/", "");
+  const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = all.runs.filter(r => {
+    const text = [r.challenge_name, r.category, (OUTCOMES[r.outcome || "running"] || [])[1], r.model].join(" ").toLowerCase();
+    return words.every(w => text.includes(w));
+  });
+  const focused = listEl.contains(document.activeElement) ? document.activeElement.getAttribute("href") : null;
+  const top = listEl.scrollTop;
+  listEl.replaceChildren(...shown.map(r => h("li", {}, h("a", {href: "#/run/" + r.run_id, "aria-current": r.run_id === current ? "page" : false},
+    h("div", {class: "top"}, h("span", {}, r.challenge_name), h("span", {class: "age dim small"}, age(r.started_at))),
+    h("div", {class: "sub"}, status(r.outcome), h("span", {}, r.category), h("span", {class: "age"}, r.finished_at ? money(r.cost_usd) : ""))))));
+  if (!shown.length) listEl.append(h("li", {}, h("p", {class: "dim small tools"}, all.runs.length ? "No run matches." : "No runs yet. Start one with New.")));
+  if (focused) listEl.querySelector('a[href="' + CSS.escape(focused) + '"]')?.focus();
+  listEl.scrollTop = top;
+  eventsLink.hidden = !all.events.length;
+}
+
+async function refreshList() {
+  try {
+    const next = await api("runs");
+    const changed = JSON.stringify(next) !== JSON.stringify(all);
+    all = next;
+    drawList();
+    if (changed && location.hash.startsWith("#/events")) drawBoard(all.events, decodeURIComponent(location.hash.split("/")[2] || ""));
+  } catch (err) {
+    listEl.replaceChildren(h("li", {}, h("p", {class: "notice", role: "alert"}, err.message)));
+  }
+  setTimeout(refreshList, 3000);
+}
+
+let routeId = 0;
+async function route() {
+  const mine = ++routeId;
+  clearTimeout(timer);
+  stopPlay(false);
+  view = null;
+  onscroll = null;
+  const [, page = "", arg = ""] = location.hash.split("/");
+  document.body.dataset.view = page ? "page" : "list";
+  drawList();
+  scrollTo({top: 0, behavior: "instant"});
+  try {
+    if (page === "run") await openRun(decodeURIComponent(arg), mine);
+    else if (page === "events") drawBoard(all.events, decodeURIComponent(arg));
+    else await openNew(mine);
+  } catch (err) {
+    if (mine === routeId) main.replaceChildren(h("div", {class: "col"}, h("a", {class: "back", href: "#/"}, "← All runs"),
+      h("div", {class: "notice", role: "alert"}, err.message)));
+  }
+}
+
+if (embedded) {
+  document.body.classList.add("export");
+  const data = JSON.parse(embedded.textContent);
+  document.title = data.run.challenge_name + " · runectl";
+  showRun(data, {});
+  main.querySelector(".col").append(h("p", {class: "dim small"}, "Run " + data.run.run_id + ", recorded by runectl."));
+} else {
+  const given = location.hash.match(/^#t=(.+)$/);
+  if (given) {
+    store.set("runectl-token", given[1]);
+    history.replaceState(null, "", "#/");
+  }
+  token = given ? given[1] : store.get("runectl-token") || "";
+  nav.append(h("div", {class: "brand"}, mark(), "runectl", themeButton()),
+    h("div", {class: "tools"}, h("a", {class: "newbtn", href: "#/new"}, "New"),
+      h("input", {type: "search", placeholder: "Filter runs", "aria-label": "Filter runs", oninput: e => { filter = e.target.value; drawList(); }}),
+      eventsLink),
+    listEl);
+  addEventListener("hashchange", route);
+  refreshList().then(route);
+}
+</script>
+</body>
+</html>

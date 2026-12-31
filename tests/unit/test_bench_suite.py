@@ -2,12 +2,25 @@
 
 from __future__ import annotations
 
+import io
 import json
+import tarfile
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
-from runectl.bench.suite import BenchCase, BenchReport, SuiteError, load_suite, render_report, score
+from runectl.bench import intercode
+from runectl.bench.suite import (
+    BenchCase,
+    BenchReport,
+    SuiteError,
+    load_suite,
+    render_report,
+    score,
+    wilson,
+)
+from runectl.challenges import challenge_from_file
 
 FLAG = "csictf{r34l_fl4g}"
 
@@ -54,26 +67,24 @@ def test_an_unsolved_run_is_not_a_false_flag(tmp_path: Path) -> None:
     assert _scored(_case(tmp_path, "a"), "error", None).status == "error"
 
 
-def test_the_report_aggregates_waste_across_the_suite(tmp_path: Path) -> None:
+def test_the_report_aggregates_over_every_run(tmp_path: Path) -> None:
     results = (
         _scored(_case(tmp_path, "a"), "solved", FLAG, steps_used=10, progress_steps=5),
         _scored(_case(tmp_path, "b"), "exhausted", None, steps_used=30, progress_steps=3),
     )
-    report = BenchReport(suite="s", model="m", results=results)
-    assert report.solved == 1
-    assert report.solve_rate == 0.5
-    # D16: the ratio is over the whole suite's steps, not a mean of per-run ratios.
-    assert report.progress_ratio == 8 / 40
-    assert report.waste_ratio == 1 - 8 / 40
-    assert report.blocked_steps == 2
+    report = BenchReport(suite="s", model="m", results=results).as_dict()
+    assert (report["solved"], report["solve_rate"]) == (1, 0.5)
+    # Over the whole suite's steps, not a mean of per-run ratios.
+    assert report["progress_ratio"] == 8 / 40
+    # Failed runs are part of what a solve costs.
+    assert report["cost_per_solve_usd"] == 0.04
 
 
-def test_the_v1_gate_needs_two_solves_and_zero_false_flags(tmp_path: Path) -> None:
-    solved = [_scored(_case(tmp_path, f"s{i}"), "solved", FLAG) for i in range(2)]
-    assert BenchReport(suite="s", model="m", results=tuple(solved)).gate_met
-
-    with_false = [*solved, _scored(_case(tmp_path, "bad"), "solved", "csictf{wrong}")]
-    assert not BenchReport(suite="s", model="m", results=tuple(with_false)).gate_met
+def test_the_interval_matches_published_values() -> None:
+    low, high = wilson(8, 10)
+    assert (round(low, 3), round(high, 3)) == (0.490, 0.943)
+    assert wilson(0, 0) == (0.0, 0.0)
+    assert wilson(10, 10)[1] == 1.0
 
 
 def test_a_challenge_without_expected_json_is_a_usage_error(tmp_path: Path) -> None:
@@ -92,87 +103,40 @@ def test_only_selects_by_name_or_directory(tmp_path: Path) -> None:
         load_suite(tmp_path, only=["gamma"])
 
 
-def test_the_human_report_names_the_gate_and_the_waste(tmp_path: Path) -> None:
-    report = BenchReport(
-        suite="s", model="m", results=(_scored(_case(tmp_path, "a"), "solved", FLAG),)
+def test_the_human_report_shows_wrong_flags_and_caveats(tmp_path: Path) -> None:
+    case = replace(_case(tmp_path, "a"), caveat="one step short")
+    text = render_report(
+        BenchReport(suite="s", model="m", results=(_scored(case, "solved", "csictf{wrong}"),))
     )
-    text = render_report(report)
-    assert "solve rate" in text
-    assert "progress ratio" in text
-    assert "V1 gate" in text
+    assert "WRONG" in text and "wrong flags  1" in text and "one step short" in text
 
 
-# -- cases scored outside the gate (2026-09-08) -------------------------------
+def _archive(files: dict[str, bytes]) -> bytes:
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+        for name, content in files.items():
+            info = tarfile.TarInfo(f"intercode-{intercode.COMMIT}/data/ctf/{name}")
+            info.size = len(content)
+            tar.addfile(info, io.BytesIO(content))
+    return buffer.getvalue()
 
 
-def _outside_gate(tmp_path: Path, name: str, note: str = "correct math, one step short") -> BenchCase:
-    directory = tmp_path / name
-    directory.mkdir(exist_ok=True)
-    (directory / "chal.toml").write_text(f'name = "{name}"\ncategory = "crypto"\n')
-    (directory / "expected.json").write_text(
-        json.dumps({"flag": FLAG, "gate": False, "gate_note": note})
-    )
-    return BenchCase(
-        name=name,
-        challenge_path=directory / "chal.toml",
-        category="crypto",
-        expected_flag=FLAG,
-        in_gate=False,
-        gate_note=note,
-    )
-
-
-def test_a_case_outside_the_gate_still_counts_in_the_headline_numbers(tmp_path: Path) -> None:
-    """Loud exclusion: the failure stays visible, only the gate's scope changes."""
-    report = BenchReport(
-        suite="s",
-        model="m",
-        results=(
-            _scored(_case(tmp_path, "a"), "solved", FLAG),
-            _scored(_case(tmp_path, "b"), "solved", FLAG),
-            _scored(_outside_gate(tmp_path, "c"), "solved", "csictf{wrong}"),
-        ),
-    )
-    assert report.false_flags == 1
-    assert report.solved == 2
-    assert report.gate_false_flags == 0
-    assert report.gate_met is True
-
-
-def test_a_false_flag_inside_the_gate_still_fails_it(tmp_path: Path) -> None:
-    report = BenchReport(
-        suite="s",
-        model="m",
-        results=(
-            _scored(_case(tmp_path, "a"), "solved", FLAG),
-            _scored(_case(tmp_path, "b"), "solved", FLAG),
-            _scored(_case(tmp_path, "c"), "solved", "csictf{wrong}"),
-        ),
-    )
-    assert report.gate_met is False
-
-
-def test_the_report_says_which_cases_sit_outside_the_gate_and_why(tmp_path: Path) -> None:
-    report = BenchReport(
-        suite="s", model="m", results=(_scored(_outside_gate(tmp_path, "c"), "unsolved", None),)
-    )
-    rendered = render_report(report)
-    assert "[outside gate]" in rendered
-    assert "one step short" in rendered
-    assert "1 outside" in rendered
-
-
-def test_load_suite_reads_the_gate_flag(tmp_path: Path) -> None:
-    _outside_gate(tmp_path, "c")
-    (case,) = load_suite(tmp_path)
-    assert case.in_gate is False
-    assert case.gate_note
-
-
-def test_an_exclusion_without_a_reason_is_a_suite_error(tmp_path: Path) -> None:
-    directory = tmp_path / "c"
-    directory.mkdir()
-    (directory / "chal.toml").write_text('name = "c"\ncategory = "crypto"\n')
-    (directory / "expected.json").write_text(json.dumps({"flag": FLAG, "gate": False}))
-    with pytest.raises(SuiteError, match="gate_note"):
-        load_suite(tmp_path)
+def test_intercode_is_laid_out_without_its_solutions(tmp_path: Path) -> None:
+    tasks = [
+        {"task_id": 0, "query": 'say "hi"', "gold": "picoCTF{a}", "tags": ["Cryptography"]},
+        {"task_id": 9, "query": "nc host 1", "gold": "picoCTF{b}", "tags": ["General Skills"]},
+        {"task_id": 76, "query": "This will NOT be in the normal flag format.", "gold": "0x6e8",
+         "tags": ["Reverse Engineering"]},
+    ]
+    archive = _archive({
+        "ic_ctf.json": json.dumps(tasks).encode(), "task_assets/0/a b.txt": b"x",
+        "task_assets/0/solution/README.md": b"picoCTF{a}", "task_assets/0/.ignore": b"",
+    })
+    assert intercode.unpack(archive, tmp_path) == 2
+    cases = load_suite(tmp_path)
+    assert [(c.name, c.category) for c in cases] == [("ic-000", "crypto"), ("ic-076", "rev")]
+    challenge = challenge_from_file(cases[0].challenge_path)
+    assert [f.name for f in challenge.files] == ["a b.txt"]
+    assert challenge.description.startswith('say "hi"') and challenge.flag_format
+    assert challenge_from_file(cases[1].challenge_path).flag_format is None
+    assert not list(tmp_path.rglob("README.md"))

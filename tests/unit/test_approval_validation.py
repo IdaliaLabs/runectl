@@ -19,7 +19,7 @@ from __future__ import annotations
 import pytest
 from typer.testing import CliRunner
 
-from runectl.cli import bench_cmd
+from runectl import engine
 from runectl.cli.app import app
 from runectl.cli.solve_cmd import parse_approval
 from runectl.errors import UsageError
@@ -58,11 +58,11 @@ def test_a_typo_no_longer_degrades_into_gated(monkeypatch: pytest.MonkeyPatch) -
     """
     calls = {"n": 0}
 
-    def boom(challenge, request, store=None):  # type: ignore[no-untyped-def]
+    def boom(challenge, request, **_):  # type: ignore[no-untyped-def]
         calls["n"] += 1
         raise AssertionError("a run started under an unvalidated --approval")
 
-    monkeypatch.setattr(bench_cmd, "execute_run", boom)
+    monkeypatch.setattr(engine, "execute_run", boom)
     result = runner.invoke(
         app,
         ["bench", "run", "--suite", "bench/practice", "--model", "claude-sonnet-5",

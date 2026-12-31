@@ -8,12 +8,13 @@ a false flag appears. The solving itself is tested elsewhere.
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
 
-from runectl.cli import bench_cmd
+from runectl import engine
 from runectl.cli.app import app
 from runectl.engine import RunResult
 from runectl.loop.runner import RunOutcome
@@ -31,7 +32,7 @@ EXPECTED = {
 def _fake_runs(behavior: dict[str, tuple[str, str | None, float]]):
     """Replace the real executor with one that returns scripted outcomes."""
 
-    def fake(challenge, request, store=None, on_event=None):  # type: ignore[no-untyped-def]
+    def fake(challenge, request, **_):  # type: ignore[no-untyped-def]
         outcome, flag, cost = behavior.get(challenge.name, ("exhausted", None, 0.01))
         return RunResult(
             run_id=f"fake-{challenge.name}",
@@ -52,7 +53,7 @@ def _fake_runs(behavior: dict[str, tuple[str, str | None, float]]):
 @pytest.fixture
 def patched(monkeypatch: pytest.MonkeyPatch):  # type: ignore[no-untyped-def]
     def apply(behavior: dict[str, tuple[str, str | None, float]]) -> None:
-        monkeypatch.setattr(bench_cmd, "execute_run", _fake_runs(behavior))
+        monkeypatch.setattr(engine, "execute_run", _fake_runs(behavior))
 
     return apply
 
@@ -72,10 +73,7 @@ def test_it_scores_the_suite_and_reports_the_waste_ratio(patched) -> None:  # ty
     assert report["total"] == 10
     assert report["solved"] == 2
     assert report["false_flags"] == 0
-    assert report["gate_met"] is True
-    # D16: every faked run reports 4 progress of 10 steps, so the ratio is 0.4.
     assert report["progress_ratio"] == 0.4
-    assert report["waste_ratio"] == 0.6
     assert [c["status"] for c in report["cases"]].count("candidate") == 1
 
 
@@ -86,7 +84,6 @@ def test_a_false_flag_fails_the_command(patched) -> None:  # type: ignore[no-unt
     assert result.exit_code == 1
     report = json.loads(result.stdout)
     assert report["false_flags"] == 1
-    assert report["gate_met"] is False
 
 
 def test_the_suite_ceiling_stops_it_partway(patched, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
@@ -111,11 +108,11 @@ def test_an_invalid_key_aborts_the_whole_suite_cleanly(monkeypatch: pytest.Monke
 
     calls = {"n": 0}
 
-    def boom(challenge, request, store=None, on_event=None):  # type: ignore[no-untyped-def]
+    def boom(challenge, request, **_):  # type: ignore[no-untyped-def]
         calls["n"] += 1
         raise UsageError("Anthropic rejected the API credentials. Try `runectl keys set anthropic`.")
 
-    monkeypatch.setattr(bench_cmd, "execute_run", boom)
+    monkeypatch.setattr(engine, "execute_run", boom)
     result = runner.invoke(app, ["bench", "run", "--suite", SUITE, "--model", "claude-sonnet-5",
                                  "--output", "json"])
     assert result.exit_code == 6
@@ -132,3 +129,24 @@ def test_only_runs_one_challenge(patched) -> None:  # type: ignore[no-untyped-de
     assert report["total"] == 1
     assert report["cases"][0]["name"] == "machine-fix"
     assert report["solve_rate"] == 1.0
+
+
+def test_repeats_and_parallel_runs_stay_under_the_ceiling(monkeypatch: pytest.MonkeyPatch) -> None:
+    ceilings: list[float] = []
+    lock = threading.Lock()
+    fake = _fake_runs({"machine-fix": ("solved", EXPECTED["easy-04"], 0.10)})
+
+    def spend(challenge, request, **_):  # type: ignore[no-untyped-def]
+        with lock:
+            ceilings.append(request.max_cost)
+        return fake(challenge, request)
+
+    monkeypatch.setattr(engine, "execute_run", spend)
+    result = runner.invoke(app, ["bench", "run", "--suite", SUITE, "--model", "claude-sonnet-5",
+                                 "--only", "easy-04", "--repeat", "8", "--parallel", "4",
+                                 "--max-cost", "0.25", "--max-total-cost", "0.55", "--output", "json"])
+    assert result.exit_code == 0, result.output
+    report = json.loads(result.stdout)
+    assert report["cost_usd"] <= 0.55 and "stopped_early" in report
+    assert {c["name"] for c in report["cases"]} == {"machine-fix"}
+    assert max(ceilings) <= 0.25
