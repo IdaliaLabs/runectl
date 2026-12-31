@@ -1,11 +1,10 @@
 """Context management: summarize, don't truncate; one limit (D12).
 
-NOTE on scope: token-budget compaction is approximated here by a message-count
-threshold, not a real per-provider token count — accurate tokenization is a
-later refinement, not needed to prove the mechanism for the M4 skeleton. LLM
-summarization (both for oversized tool output and for history compaction) is
-wired as an injected callback so this module stays provider-agnostic and
-testable without a model; the runner supplies a callback that goes through the
+History size is measured in characters, a stand-in for a per-provider token
+count. Oversized tool output is cut deterministically (head, salient lines,
+tail) and the model is told how to read the rest. Only history compaction calls
+a model, through an injected callback, so this module stays provider-agnostic
+and testable without one; the runner supplies a callback that goes through the
 standard `providers.base.complete_with_retry` path so every summarization call
 is costed like any other (D5, D12).
 """
@@ -19,7 +18,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from runectl.categories.schema import Category
-from runectl.config import DEFAULT_MAX_HISTORY_MESSAGES, DEFAULT_TOOL_OUTPUT_LIMIT
+from runectl.config import DEFAULT_MAX_HISTORY_CHARS, DEFAULT_TOOL_OUTPUT_LIMIT
 from runectl.providers.base import Message
 
 _SALIENT_PATTERN = re.compile(
@@ -28,53 +27,66 @@ _SALIENT_PATTERN = re.compile(
 )
 
 BASE_RULES = """\
-You are a CTF solving agent working inside a sandbox at /ctf/.
-Use exactly one tool call per turn. Never guess a flag: only submit_flag a value
-you observed verbatim in a tool's output, and say how you found it. If the flag
-is a value you compute inside a wrapper the challenge states, printing the
-computed value alone is enough — never echo the assembled flag back through a
-command. Do not ask
-for approval; act on the best next step yourself. If two actions in a row on the
+You are a CTF solving agent working inside a sandbox at /ctf/. The challenge is a
+sanctioned puzzle: the files and any host it names are yours to attack, nothing
+else is.
+
+Use exactly one tool call per turn; chain related shell commands in one call.
+Never guess a flag: only submit_flag a value you observed verbatim in a tool's
+output, and say how you found it. If the flag is a value you compute inside a
+wrapper the challenge states, printing the computed value alone is enough —
+never echo the assembled flag back through a command. Submit exactly what the
+output says: do not add separators, fix spelling or change case.
+
+Do not ask for approval; act on the best next step yourself. Before each call,
+state in a sentence what you expect it to show. If two actions in a row on the
 same hypothesis produce no new information, change approach rather than
 repeating a wider version of the same command. Decode any base64/hex/encoded
 string fully the moment you see it, before moving on to something else. No flag
-with solid evidence beats a guess: if you cannot find one, say so plainly rather
-than submitting something unsupported.
+with solid evidence beats a guess.
+
+Working in the sandbox:
+- You are an unprivileged user: no root, no sudo, no apt. Do not spend steps
+  installing or searching for tools; the ones that matter are listed below.
+- Put anything longer than a few lines in a file with write_file, then run it.
+  Print intermediate values so a failed run still tells you something.
+- A command is stopped after 30 seconds. Set long_running for brute force,
+  factoring, symbolic execution or a slow remote (10 minutes).
+- Nothing can be typed into a running program. Drive interactive programs and
+  remote services from a script (pwntools `process` / `remote`), and give every
+  receive a timeout.
+- Start a local service with `cmd >/tmp/svc.log 2>&1 &`; it keeps running
+  between calls.
 """
 
 
 def build_system_prompt(category: Category) -> str:
     """The cacheable static prefix (D5 prompt caching lands on this string unchanged
     across steps; D12's "one static prefix" is this function, not a per-step rebuild)."""
-    return f"{BASE_RULES}\nCATEGORY: {category.name}\n{category.brief}\n\n{category.playbook}"
+    installed = ", ".join(category.required_tools)
+    tools = f"Installed for this category: {installed}.\n" if installed else ""
+    return f"{BASE_RULES}{tools}\nCATEGORY: {category.name}\n{category.brief}\n\n{category.playbook}"
 
 
-def summarize_tool_output(
-    text: str,
-    *,
-    limit: int = DEFAULT_TOOL_OUTPUT_LIMIT,
-    llm_summarize: Callable[[str], str] | None = None,
-) -> str:
-    """Extractive summarization (head+tail+salient) first; LLM only if still over."""
+def summarize_tool_output(text: str, *, limit: int = DEFAULT_TOOL_OUTPUT_LIMIT) -> str:
+    """Head, salient lines from the middle, tail — together about ``limit`` chars.
+
+    Deterministic on purpose (D12, amended 2026-12-30): this used to fall back to
+    a utility model, which paraphrased disassembly and hex into prose the solver
+    could not work from.
+    """
     if len(text) <= limit:
         return text
-    # Bound each line: a single multi-megabyte line (a hex dump, base64 of a
-    # binary) would otherwise make the "head"/"tail" slices enormous and be sent
-    # verbatim to the summarizer model.
-    lines = [line[:2000] for line in text.splitlines()]
-    salient = [line for line in lines if _SALIENT_PATTERN.search(line)]
-    extracted = (
-        f"[full output is {len(text)} chars; truncated here, complete copy is in the trace]\n"
-        f"--- head ---\n{chr(10).join(lines[:20])}\n"
-        f"--- salient ---\n{chr(10).join(salient[:20])}\n"
-        f"--- tail ---\n{chr(10).join(lines[-20:])}\n"
+    head, tail = text[: limit // 2], text[-limit // 4 :]
+    middle = text[len(head) : len(text) - len(tail)]
+    # Each line is bounded so one huge line cannot crowd out the rest.
+    salient = [line[:300] for line in middle.splitlines() if _SALIENT_PATTERN.search(line)]
+    return (
+        f"[output is {len(text)} chars and is cut below. To read the missing part, run the "
+        f"command again into a file under /tmp and page it with sed -n or grep]\n{head}\n"
+        f"--- salient lines from the cut part ---\n{chr(10).join(salient)[: limit // 4]}\n"
+        f"--- tail ---\n{tail}"
     )
-    if len(extracted) <= limit:
-        return extracted
-    if llm_summarize is not None:
-        # Cap what reaches the model regardless of how large `extracted` grew.
-        return llm_summarize(extracted[: limit * 4])[:limit]
-    return extracted[:limit]
 
 
 @dataclass
@@ -83,7 +95,7 @@ class ContextBuilder:
     context limit (D12), and owns history compaction."""
 
     limit: int = DEFAULT_TOOL_OUTPUT_LIMIT
-    max_messages: int = DEFAULT_MAX_HISTORY_MESSAGES
+    max_chars: int = DEFAULT_MAX_HISTORY_CHARS
     llm_summarize: Callable[[str], str] | None = None
     _seen_digests: dict[str, int] = field(default_factory=dict)
 
@@ -93,13 +105,18 @@ class ContextBuilder:
         if seen_at is not None:
             return f"[identical to output already seen at step {seen_at}]"
         self._seen_digests[digest] = step
-        return summarize_tool_output(text, limit=self.limit, llm_summarize=self.llm_summarize)
+        return summarize_tool_output(text, limit=self.limit)
 
     def maybe_compact(self, history: list[Message]) -> list[Message]:
         """Compact once history outgrows the budget; a no-op below it."""
-        return compact_history(
-            history, max_messages=self.max_messages, summarize=self._summarize_messages
+        compacted = compact_history(
+            history, max_chars=self.max_chars, summarize=self._summarize_messages
         )
+        if compacted is not history:
+            # The outputs these digests point at are gone from the conversation, so
+            # "identical to output already seen" would now point at nothing.
+            self._seen_digests.clear()
+        return compacted
 
     def _summarize_messages(self, messages: list[Message]) -> str:
         rendered = "\n".join(_render_for_summary(m) for m in messages)
@@ -130,14 +147,18 @@ def _render_for_summary(message: Message) -> str:
     return "\n".join(parts)
 
 
+def _history_chars(history: list[Message]) -> int:
+    return sum(len(_render_for_summary(message)) for message in history)
+
+
 def compact_history(
     history: list[Message],
     *,
-    max_messages: int,
+    max_chars: int,
     summarize: Callable[[list[Message]], str],
 ) -> list[Message]:
     """Simple compaction (D12, amended 2026-09-16): once history exceeds
-    ``max_messages``, fold everything after the pinned first message into a single
+    ``max_chars``, fold everything after the pinned first message into a single
     summary and replay nothing verbatim before it.
 
     ``history[0]`` is the challenge message (name, category, description, flag
@@ -152,7 +173,9 @@ def compact_history(
     sent against an edited prefix — the shape the preserved-thinking
     history-editing check rejects.
     """
-    if len(history) <= max_messages or len(history) <= 1:
+    # Two messages is an already-compacted history (or a first turn): folding it
+    # again would summarize a summary and gain nothing.
+    if len(history) <= 2 or _history_chars(history) <= max_chars:
         return history
     head, older = history[0], history[1:]
     summary_text = summarize(older)

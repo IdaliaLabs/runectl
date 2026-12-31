@@ -43,11 +43,16 @@ def keys_file_path() -> Path:
 ARTIFACT_SPILL_THRESHOLD_BYTES = 8_000
 
 # D12 — one consistent, configurable context limit. No second dead constant.
-DEFAULT_TOOL_OUTPUT_LIMIT = 6_000
+# Raised from 6,000 on 2026-12-30: a single disassembled function overran it, and
+# the model then saw 20 head lines and 20 tail lines of the thing it was reading.
+DEFAULT_TOOL_OUTPUT_LIMIT = 12_000
 
-# D12 — history compaction trigger. A message-count stand-in for a real
-# per-provider token budget; unmeasured, like every other number in this file.
-DEFAULT_MAX_HISTORY_MESSAGES = 40
+# D12 — history compaction trigger, in characters of history (amended 2026-12-30).
+# Roughly 50-60K tokens: under the smallest registered context window (128K) and
+# under the 100K-token prompt size where one provider's price goes up fivefold.
+# It replaced a 40-message count, which compacted a 20-step run that had used a
+# few thousand tokens and threw away its prompt cache each time.
+DEFAULT_MAX_HISTORY_CHARS = 200_000
 
 # D19 — default hard spend ceiling for one run, in USD. A run stops cleanly the
 # moment the ledger crosses it. Chosen to be small enough that a runaway loop on

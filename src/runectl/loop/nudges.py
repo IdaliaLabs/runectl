@@ -29,3 +29,10 @@ def act_dont_ask() -> str:
 
 def no_tool_call() -> str:
     return "Respond with exactly one tool call. Do not respond with text alone during execution."
+
+
+def reply_cut_off() -> str:
+    return (
+        "Your last reply hit the output limit before it was complete, so nothing in it ran. "
+        "Think less in one go and send one short tool call. Write a long script in parts."
+    )

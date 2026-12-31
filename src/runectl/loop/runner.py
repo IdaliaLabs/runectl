@@ -28,7 +28,7 @@ from runectl.progress.tracker import ProgressTracker
 from runectl.providers.base import Message, Provider, ToolCallRequest, complete_with_retry
 from runectl.providers.cost import CostLedger
 from runectl.providers.registry import ModelInfo, ThinkingLevel, resolve_thinking_level
-from runectl.sandbox.base import Sandbox
+from runectl.sandbox.base import SERVICE_HOST, Sandbox
 from runectl.tools.dispatch import ToolDispatcher
 from runectl.tools.schema import TOOLS
 from runectl.trace.events import (
@@ -54,7 +54,19 @@ from runectl.trace.events import (
 )
 from runectl.trace.writer import TraceWriter
 
-DEFAULT_MAX_TOKENS = 4096
+# Output budget per reply, thinking included. 4,096 until 2026-12-30, which cut off
+# 7 of the 15 replies in one recorded `esrever` run and billed for all of them.
+# Kept under ~21K: above that one provider SDK refuses a non-streaming request (D5).
+DEFAULT_MAX_TOKENS = 16_000
+
+# How each provider spells "the reply hit the output limit" and "the provider
+# declined to answer". OpenAI's Responses status is folded into these by its adapter.
+_CUT_OFF_REASONS = frozenset({"max_tokens", "MAX_TOKENS"})
+_REFUSAL_REASONS = frozenset({"refusal", "SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST"})
+
+# Replies in a row with no tool call before the run ends. A model that has stopped
+# acting does not start again: one recorded run spent 11 of 40 steps this way.
+_MAX_SILENT_REPLIES = 3
 
 # D20 — a display cap, independent of the writer's generic >8KB artifact spill
 # (trace/writer.py). That mechanism spills any oversized *string* to an
@@ -258,9 +270,22 @@ class Runner:
 
         system_prompt = build_system_prompt(state.category)
         initial_lines = "\n".join(f"$ {cmd}\n{output}" for cmd, output in triage_result.findings.items())
+        flag_format = (
+            f"FLAG FORMAT (regex the whole flag must match): {state.challenge.flag_format}\n"
+            if state.challenge.flag_format
+            else ""
+        )
+        service = state.challenge.service
+        target = (
+            f"TARGET: the challenge service is running at host {SERVICE_HOST}, port {service.port}\n"
+            if service
+            else ""
+        )
         initial_content = (
             f"CHALLENGE: {state.challenge.name}\n"
             f"CATEGORY: {state.challenge.category}\n"
+            f"{flag_format}"
+            f"{target}"
             f"DESCRIPTION:\n{state.challenge.description}\n\n"
             f"TRIAGE FINDINGS:\n{initial_lines}"
         )
@@ -268,6 +293,7 @@ class Runner:
 
         outcome: Outcome = "exhausted"
         exit_code = 3
+        silent_replies = 0
 
         for step in range(1, state.max_steps + 1):
             # D19: stop before the next paid call once cumulative spend (main loop
@@ -364,23 +390,50 @@ class Runner:
                     cost_usd=last_cost,
                 )
             )
+            if completion.stop_reason in _REFUSAL_REASONS:
+                # Sending the same conversation again gets the same answer, and the
+                # old "respond with a tool call" nudge paid for it until the step limit.
+                self._writer.emit(
+                    ErrorEvent(
+                        step=step,
+                        kind="refusal",
+                        message=(
+                            f"{state.model.id} declined to continue ({completion.stop_reason}). "
+                            "Another model may accept the challenge."
+                        ),
+                        recoverable=False,
+                    )
+                )
+                outcome, exit_code = "error", 5
+                break
+
+            cut_off = completion.stop_reason in _CUT_OFF_REASONS
+            if cut_off:
+                # A tool call in a cut-off reply can be missing its last argument or
+                # half of a script, so it is dropped rather than run.
+                completion = completion.model_copy(update={"tool_calls": ()})
             state.history.append(
                 Message(
                     role="assistant",
                     content=completion.text,
                     tool_calls=completion.tool_calls,
-                    thinking_blocks=completion.thinking_blocks,
+                    thinking_blocks=() if cut_off else completion.thinking_blocks,
                 )
             )
 
             if not completion.tool_calls:
-                nudge = (
-                    nudges.act_dont_ask()
-                    if nudges.looks_like_approval_seeking(completion.text)
-                    else nudges.no_tool_call()
-                )
+                silent_replies += 1
+                if silent_replies >= _MAX_SILENT_REPLIES:
+                    break
+                if cut_off:
+                    nudge = nudges.reply_cut_off()
+                elif nudges.looks_like_approval_seeking(completion.text):
+                    nudge = nudges.act_dont_ask()
+                else:
+                    nudge = nudges.no_tool_call()
                 state.history.append(Message(role="user", content=nudge))
                 continue
+            silent_replies = 0
 
             # D7: exactly one tool call is executed per step; extras are rejected
             # (blocked) but still need a matching tool-result message so the next
@@ -471,6 +524,7 @@ class Runner:
                     ),
                     tool=primary.name,
                     shell_command=result.shell_command,
+                    duration_s=result.duration_s,
                 )
             )
             rendered = self._context.render_tool_output(combined_output, step=step)
@@ -503,6 +557,7 @@ class Runner:
                 if assessment.progressed:
                     state.progress_steps += 1
             else:
+                self._progress.note_file_written(str(primary.arguments.get("filename", "")))
                 self._writer.emit(
                     ProgressScored(step=step, family="write", fingerprint="", delta=0.0, signal="none")
                 )

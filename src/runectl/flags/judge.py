@@ -56,8 +56,9 @@ Decision = Literal["finalized", "pending", "rejected"]
 ApprovalPolicy = Literal["gated", "strict", "auto"]
 APPROVAL_POLICIES: tuple[ApprovalPolicy, ...] = ("gated", "strict", "auto")
 
-# A re-derivation is a repeat of a command that already ran once inside this
-# run's step timeout, so it does not need a generous one of its own.
+# A re-derivation repeats a command that already ran once, so it is given at least
+# this long, and longer when the original was slower. A flat 60s held every correct
+# flag that came out of a longer solver (fixed 2026-12-30).
 REDERIVE_TIMEOUT_S = 60
 
 # The distinctive part of a flag: whatever sits inside the outermost braces.
@@ -137,6 +138,7 @@ class ToolObservation:
     command: str = ""
     tool: str = ""
     shell_command: str = ""
+    duration_s: float = 0.0
 
     @property
     def text(self) -> str:
@@ -435,7 +437,10 @@ class FlagJudge:
         if not source.shell_command:
             return False, f"the cited observation (seq {source.seq}) has no re-runnable command", None
         try:
-            result = self._sandbox.exec(source.shell_command, timeout_s=REDERIVE_TIMEOUT_S)
+            result = self._sandbox.exec(
+                source.shell_command,
+                timeout_s=max(REDERIVE_TIMEOUT_S, int(source.duration_s * 2)),
+            )
         except Exception as exc:  # a failed re-derivation is a verdict, not a crash
             detail = f"re-running the cited command failed: {exc}"
             # Recorded even though nothing came back: a replay will call exec

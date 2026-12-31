@@ -33,15 +33,19 @@ def test_utility_summarizer_costs_land_in_shared_ledger() -> None:
     assert ledger.entries[0].input_tokens == 500
 
 
-def test_oversized_output_triggers_the_summarizer_hook() -> None:
+def test_oversized_output_is_cut_without_calling_a_model() -> None:
+    """A paraphrased disassembly is useless to a solver, so the cut is verbatim
+    text and never costs a call."""
     calls: list[str] = []
 
     def fake_summarize(text: str) -> str:
         calls.append(text)
         return "SUMMARY"
 
-    builder = ContextBuilder(limit=100, llm_summarize=fake_summarize)
-    rendered = builder.render_tool_output("x" * 5000, step=1)
+    text = "START\n" + "filler\n" * 500 + "flag{in_the_middle}\n" + "filler\n" * 500 + "END"
+    rendered = ContextBuilder(limit=400, llm_summarize=fake_summarize).render_tool_output(text, step=1)
 
-    assert calls, "extractive summarization alone should still exceed the 100-char limit"
-    assert rendered == "SUMMARY"
+    assert not calls
+    assert "START" in rendered and rendered.endswith("END")
+    assert "flag{in_the_middle}" in rendered
+    assert len(rendered) < 800

@@ -35,7 +35,10 @@ TOOLS: tuple[ToolSchema, ...] = (
                 "reasoning": {"type": "string", "description": "Why you're running this"},
                 "long_running": {
                     "type": "boolean",
-                    "description": "True for slow tools (sqlmap/hashcat/gobuster/ffuf); raises the timeout",
+                    "description": (
+                        "True for slow work (hashcat, sqlmap, factoring, angr, brute force): "
+                        "raises the time limit from 30 seconds to 10 minutes"
+                    ),
                 },
             },
             "required": ["command"],

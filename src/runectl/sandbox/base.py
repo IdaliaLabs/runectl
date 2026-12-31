@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ExecResult(BaseModel):
@@ -22,6 +22,24 @@ class ExecResult(BaseModel):
     exit_code: int | None
     duration_s: float
     truncated: bool = False
+
+
+# The name the agent reaches a locally hosted challenge service by.
+SERVICE_HOST = "target"
+
+
+class ServiceSpec(BaseModel):
+    """A challenge's own server, run beside the agent's container (D2, 2026-12-30).
+
+    ``directory`` holds the server's files, which usually include the flag, so they
+    are copied to the service container only and never to the agent's.
+    """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    command: str = Field(min_length=1)
+    port: int = Field(ge=1, le=65535)
+    directory: Path
 
 
 @runtime_checkable

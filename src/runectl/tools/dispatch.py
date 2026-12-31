@@ -21,20 +21,34 @@ from runectl.sandbox.base import ExecResult, Sandbox
 from runectl.tools.results import ToolResult
 
 _DEFAULT_TIMEOUT_S = 30
-_LONG_RUNNING_TIMEOUT_S = 120
+# 120 until 2026-12-30. Under amd64 emulation that was not enough to factor a
+# 60-digit semiprime or finish an angr search, which is what the flag is for.
+_LONG_RUNNING_TIMEOUT_S = 600
+_GDB_TIMEOUT_S = 120
+
+# `timeout` exits 124 when it had to stop the command (137 if SIGKILL was needed).
+_TIMEOUT_EXIT_CODES = (124, 137)
 
 
 def _blocked(reason: str) -> ToolResult:
     return ToolResult(ok=False, kind="blocked", stderr=reason)
 
 
-def _from_exec(result: ExecResult, command: str) -> ToolResult:
+def _from_exec(result: ExecResult, command: str, *, timeout_s: int) -> ToolResult:
+    stderr = result.stderr
+    timed_out = result.exit_code in _TIMEOUT_EXIT_CODES and result.duration_s >= timeout_s
+    # The second test keeps a replay, whose recorded stderr already has the note, identical.
+    if timed_out and "[stopped after " not in stderr:
+        # Without this the model sees a bare "exit code 124" and reads it as a crash.
+        note = f"[stopped after {timeout_s}s: the command did not finish"
+        note += "; set long_running for 10 minutes]" if timeout_s < _LONG_RUNNING_TIMEOUT_S else "]"
+        stderr = f"{stderr}\n{note}".strip()
     return ToolResult(
         ok=result.ok,
         kind="output" if result.ok else "error",
         shell_command=command,
         stdout=result.stdout,
-        stderr=result.stderr,
+        stderr=stderr,
         exit_code=result.exit_code,
         duration_s=result.duration_s,
         truncated=result.truncated,
@@ -61,7 +75,9 @@ class ToolDispatcher:
         if not command:
             return _blocked("run_command: empty command")
         timeout_s = _LONG_RUNNING_TIMEOUT_S if arguments.get("long_running") else _DEFAULT_TIMEOUT_S
-        return _from_exec(self._sandbox.exec(command, timeout_s=timeout_s), command)
+        return _from_exec(
+            self._sandbox.exec(command, timeout_s=timeout_s), command, timeout_s=timeout_s
+        )
 
     def _run_gdb(self, arguments: dict[str, Any]) -> ToolResult:
         binary_path = str(arguments.get("binary_path", "")).strip()
@@ -72,7 +88,9 @@ class ToolDispatcher:
             return _blocked("run_gdb: missing gdb_commands")
         ex_flags = " ".join(f"-ex {shlex.quote(str(c))}" for c in gdb_commands)
         command = f"gdb -q -batch {ex_flags} {shlex.quote(binary_path)}"
-        return _from_exec(self._sandbox.exec(command, timeout_s=_LONG_RUNNING_TIMEOUT_S), command)
+        return _from_exec(
+            self._sandbox.exec(command, timeout_s=_GDB_TIMEOUT_S), command, timeout_s=_GDB_TIMEOUT_S
+        )
 
     def _write_file(self, arguments: dict[str, Any]) -> ToolResult:
         filename = str(arguments.get("filename", "")).strip()
@@ -102,4 +120,8 @@ class ToolDispatcher:
             f"grep -rnIE --exclude=.agent_live.log {shlex.quote(pattern)} /ctf/ "
             "2>/dev/null | head -200 | cut -c1-300"
         )
-        return _from_exec(self._sandbox.exec(command, timeout_s=_DEFAULT_TIMEOUT_S), command)
+        return _from_exec(
+            self._sandbox.exec(command, timeout_s=_DEFAULT_TIMEOUT_S),
+            command,
+            timeout_s=_DEFAULT_TIMEOUT_S,
+        )

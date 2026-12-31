@@ -37,6 +37,10 @@ DEFAULT_HIGH: tuple[str, ...] = (
     r"HTTP/\d(?:\.\d)? (?:200|301|302)",
 )
 
+# A "not found" somewhere in a long listing says nothing about the listing. Low
+# patterns only judge output short enough to be mostly that message.
+_LOW_PATTERN_MAX_CHARS = 1_500
+
 # Deltas are relative weights, not currency. Tunable by bench (D16); the shape
 # is what matters — repeats and low-signal are penalised, discovery is not.
 DELTA_HIGH = 1.0
@@ -83,7 +87,7 @@ def score(
         return DELTA_HIGH, "high"
     if not output.strip():
         return DELTA_LOW, "low"
-    if _matches_any(output, DEFAULT_LOW + low_patterns):
+    if len(output) <= _LOW_PATTERN_MAX_CHARS and _matches_any(output, DEFAULT_LOW + low_patterns):
         return DELTA_LOW, "low"
     if not ok:
         return DELTA_ERROR, "low"

@@ -10,6 +10,17 @@ Two counters, both counting *no-progress* steps rather than steps:
 Exceeding either blocks the command before it runs, which is what makes this
 a budget rather than a warning. Thresholds come from the category TOML, never
 from this file (D8).
+
+Three limits on that, added 2026-12-30 after reading every `budget.blocked` event
+in the recorded runs. None of the blocks had stopped a dead idea; they had
+stopped `df -h`, `pip install` and the writing of a new factoring script:
+
+- a family that names a tool rather than an idea (`script`, `inspect`) is never
+  blocked as a whole, because blocking it takes away the shell, not a hypothesis;
+- a family block lifts once a different family makes progress. It exists to force
+  a change of approach, and new information is a reason to come back;
+- rewriting a script resets the commands that run it, because `python3 solve.py`
+  is a different attempt after `solve.py` has changed.
 """
 
 from __future__ import annotations
@@ -19,6 +30,9 @@ from dataclasses import dataclass, field
 
 _VOLATILE_ARG = re.compile(r"['\"][^'\"]{16,}['\"]|\b\d{4,}\b")
 _WS = re.compile(r"\s+")
+
+# Families from `families.DEFAULT_FAMILIES` that say which tool ran, not what was tried.
+_TOOL_FAMILIES = frozenset({"script", "inspect", "strings", "recon", "write", "other"})
 
 
 def hypothesis_key(command: str) -> str:
@@ -61,7 +75,7 @@ class BudgetLedger:
                     f"arguments."
                 ),
             )
-        if self._family_misses.get(family, 0) >= self.per_family:
+        if family in self.blocked_families:
             return BudgetVerdict(
                 blocked=True,
                 family=family,
@@ -77,13 +91,26 @@ class BudgetLedger:
         """Called *after* execution, with whether the step actually taught us anything."""
         key = hypothesis_key(command)
         if progressed:
-            # Success clears the family: the idea is working after all.
-            self._family_misses.pop(family, None)
+            # Success clears the family: the idea is working after all. It also lifts
+            # any other family's block, since the situation has changed.
+            for name in [family, *self.blocked_families]:
+                self._family_misses.pop(name, None)
             self._hypothesis_misses.pop(key, None)
             return
         self._family_misses[family] = self._family_misses.get(family, 0) + 1
         self._hypothesis_misses[key] = self._hypothesis_misses.get(key, 0) + 1
 
+    def file_written(self, filename: str) -> None:
+        """Forget the misses of every command that mentions a file that just changed."""
+        name = filename.rsplit("/", 1)[-1].lower()
+        if name:
+            for key in [k for k in self._hypothesis_misses if name in k]:
+                del self._hypothesis_misses[key]
+
     @property
     def blocked_families(self) -> list[str]:
-        return [f for f, n in self._family_misses.items() if n >= self.per_family]
+        return [
+            family
+            for family, misses in self._family_misses.items()
+            if misses >= self.per_family and family not in _TOOL_FAMILIES
+        ]

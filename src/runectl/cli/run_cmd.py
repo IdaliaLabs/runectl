@@ -8,6 +8,7 @@ callback, attached to the writer, is the only thing that does.
 
 from __future__ import annotations
 
+import re
 import signal
 import sys
 import tomllib
@@ -15,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import typer
+from pydantic import ValidationError
 
 from runectl.categories.loader import CategoryLoadError, CategoryNotFoundError
 from runectl.categories.loader import load as load_category
@@ -41,7 +43,7 @@ from runectl.providers.registry import (
 from runectl.providers.registry import resolve as resolve_model
 from runectl.providers.replay import RecordingProvider
 from runectl.sandbox import arena_build
-from runectl.sandbox.base import sandbox_session
+from runectl.sandbox.base import ServiceSpec, sandbox_session
 from runectl.sandbox.docker import DockerSandbox
 from runectl.trace.events import RunFinished
 from runectl.trace.store import Store
@@ -239,20 +241,7 @@ def challenge_from_file(path: Path) -> Challenge:
     base = path.parent.resolve()
     files: list[Path] = []
     for f in raw.get("files", []):
-        # A challenge directory is a self-contained unit; a `files` entry that is
-        # absolute or climbs out of it (`../../etc/passwd`) is either a mistake or
-        # an attempt to pull host data into a bridge-networked container. Rejected.
-        if Path(f).is_absolute():
-            raise UsageError(
-                f"challenge file {f!r} is an absolute path — list files relative to the "
-                "challenge directory, or use --file for a one-off outside it"
-            )
-        resolved = (base / f).resolve()
-        if not str(resolved).startswith(str(base) + "/") and resolved != base:
-            raise UsageError(
-                f"challenge file {f!r} escapes the challenge directory {base} — "
-                "list files inside the challenge directory, or use --file for one-offs"
-            )
+        resolved = _inside(base, f)
         if not resolved.is_file():
             raise UsageError(f"challenge file not found: {resolved}")
         files.append(resolved)
@@ -262,7 +251,62 @@ def challenge_from_file(path: Path) -> Challenge:
         description=raw.get("description", ""),
         files=tuple(files),
         flag_format=raw.get("flag_format"),
+        service=_service_from(raw["service"], base, path) if "service" in raw else None,
     )
+
+
+def _inside(base: Path, entry: str) -> Path:
+    """Resolve a path from a challenge TOML, refusing one that leaves the directory.
+
+    A challenge directory is a self-contained unit; an entry that is absolute or
+    climbs out of it (`../../etc/passwd`) is either a mistake or an attempt to pull
+    host data into a bridge-networked container.
+    """
+    if Path(entry).is_absolute():
+        raise UsageError(
+            f"challenge file {entry!r} is an absolute path — list files relative to the "
+            "challenge directory, or use --file for a one-off outside it"
+        )
+    resolved = (base / entry).resolve()
+    if not resolved.is_relative_to(base):
+        raise UsageError(
+            f"challenge file {entry!r} escapes the challenge directory {base} — "
+            "list files inside the challenge directory, or use --file for one-offs"
+        )
+    return resolved
+
+
+def _service_from(raw: object, base: Path, path: Path) -> ServiceSpec:
+    """The `[service]` table: `command`, `port`, and `dir` (default `service`)."""
+    if not isinstance(raw, dict):
+        raise UsageError(f"{path}: `service` must be a table with `command` and `port`")
+    fields = dict(raw)
+    directory = _inside(base, str(fields.pop("dir", "service")))
+    if not directory.is_dir():
+        raise UsageError(f"challenge service directory not found: {directory}")
+    try:
+        return ServiceSpec(directory=directory, **fields)
+    except ValidationError as exc:
+        problems = "; ".join(f"{e['loc'][0]}: {e['msg']}" for e in exc.errors())
+        raise UsageError(f"{path}: invalid [service] table: {problems}") from exc
+
+
+# `nc host 1337`, `host.example:1337`, `10.0.0.5 1337`, or a URL.
+_REMOTE_TARGET = re.compile(
+    r"https?://\S+|\bnc(?:at)?\s+(?:-\S+\s+)*[\w.-]+\s+\d{2,5}\b"
+    r"|\b[\w-]+(?:\.[\w-]+)+(?::|\s+(?:port\s+)?)\d{2,5}\b",
+    re.IGNORECASE,
+)
+
+
+def needs_network(challenge: Challenge, default: str) -> bool:
+    """Does the description name a remote target the category's default cannot reach?
+
+    `crypto` and `misc` run offline by default, so a remote oracle used to fail every
+    connection with nothing saying why. This picks the network mode and nothing else:
+    triage still never sees the description (D10).
+    """
+    return default == "none" and bool(_REMOTE_TARGET.search(challenge.description))
 
 
 @dataclass(frozen=True)
@@ -382,13 +426,22 @@ def execute_run(challenge: Challenge, request: RunRequest, *, store: Store | Non
         # Validate before model_copy — model_copy does not re-run validation, so
         # an unchecked value would reach Docker and the trace unchanged.
         category_updates["network"] = parse_network(request.network)
+    elif challenge.service is None and needs_network(challenge, category_data.network):
+        category_updates["network"] = "bridge"
+        typer.echo(
+            "the description names a remote target, so the sandbox gets network access "
+            "(--network none keeps it offline)",
+            err=True,
+        )
     effective_category = (
         category_data.model_copy(update=category_updates) if category_updates else category_data
     )
     # One value now: the runner reads state.category.network for the run.started
     # event, and the sandbox reads the same, so an overridden network is recorded
     # honestly rather than the category default.
-    sandbox = DockerSandbox(network=effective_category.network, run_id=run_id)
+    sandbox = DockerSandbox(
+        network=effective_category.network, run_id=run_id, service=challenge.service
+    )
 
     ledger = CostLedger()
     summarizer = make_utility_summarizer(utility_provider, utility_model_info, ledger)

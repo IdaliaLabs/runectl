@@ -14,12 +14,12 @@ def _summarize(messages: list[Message]) -> str:
 
 def test_below_the_budget_is_a_no_op() -> None:
     history = [Message(role="user", content=f"m{i}") for i in range(5)]
-    assert compact_history(history, max_messages=10, summarize=_summarize) == history
+    assert compact_history(history, max_chars=1_000, summarize=_summarize) == history
 
 
 def test_compaction_folds_everything_after_the_pinned_head_into_one_summary() -> None:
     history = [Message(role="user", content=f"m{i}") for i in range(20)]
-    compacted = compact_history(history, max_messages=5, summarize=_summarize)
+    compacted = compact_history(history, max_chars=50, summarize=_summarize)
 
     # Simple compaction: the pinned head plus a single summary of the rest.
     assert len(compacted) == 2
@@ -44,7 +44,7 @@ def test_no_verbatim_turn_survives_the_boundary() -> None:
         Message(role="tool", tool_call_id="c1", tool_name="run_command", content="output"),
         Message(role="user", content="next"),
     ]
-    compacted = compact_history(history, max_messages=2, summarize=_summarize)
+    compacted = compact_history(history, max_chars=20, summarize=_summarize)
 
     assert [m.role for m in compacted] == ["user", "user"]
     assert compacted[0] == history[0]
@@ -56,7 +56,7 @@ def test_no_verbatim_turn_survives_the_boundary() -> None:
 def test_context_builder_compacts_without_a_utility_model() -> None:
     """No llm_summarize wired (tests, replay) still compacts deterministically
     rather than silently dropping the older context."""
-    builder = ContextBuilder(max_messages=4)
+    builder = ContextBuilder(max_chars=100)
     history = [Message(role="user", content=f"m{i}") for i in range(30)]
 
     compacted = builder.maybe_compact(history)
@@ -72,10 +72,12 @@ def test_context_builder_compacts_without_a_utility_model() -> None:
 def test_compaction_does_not_refire_every_step() -> None:
     """The keep-tail scheme trimmed to exactly the budget and re-fired on every
     subsequent step; simple compaction leaves room for many steps first."""
-    builder = ContextBuilder(max_messages=6)
-    history = [Message(role="user", content=f"m{i}") for i in range(20)]
+    builder = ContextBuilder(max_chars=2_000)
+    history = [Message(role="user", content=f"m{i} " * 50) for i in range(20)]
+    builder.llm_summarize = lambda _text: "short summary"
 
     compacted = builder.maybe_compact(history)
+    assert len(compacted) == 2
     calls = 0
     # Two messages appended per step; count how many steps until it recompacts.
     for step in range(10):
@@ -83,7 +85,7 @@ def test_compaction_does_not_refire_every_step() -> None:
         if len(compacted) == 2 and compacted[1].content.startswith("[compacted summary"):
             # already compact; simulate the loop appending a step's worth
             pass
-        compacted.append(Message(role="assistant", content=f"a{step}"))
+        compacted.append(Message(role="assistant", content=f"a{step} " * 20))
         compacted.append(Message(role="user", content=f"u{step}"))
         # count an actual (re)compaction: history shrinks back to head+summary
         before = len(compacted)
@@ -98,7 +100,7 @@ def test_empty_utility_summary_falls_back_to_extractive() -> None:
     """If the utility model returns nothing (its reasoning ate the token budget),
     compaction must not drop the history — it falls back to the deterministic
     head/tail/salient extraction (D12 promises never to drop)."""
-    builder = ContextBuilder(max_messages=4, llm_summarize=lambda _text: "")
+    builder = ContextBuilder(max_chars=100, llm_summarize=lambda _text: "")
     history = [Message(role="user", content=f"m{i} error flag{{x{i}}}") for i in range(30)]
 
     compacted = builder.maybe_compact(history)
@@ -107,3 +109,15 @@ def test_empty_utility_summary_falls_back_to_extractive() -> None:
     assert compacted[0].content == "m0 error flag{x0}"  # pinned head
     # The summary is the deterministic extraction, not an empty string.
     assert len(compacted[1].content) > len("[compacted summary of 29 earlier messages]\n")
+
+
+def test_a_repeat_after_compaction_is_shown_again() -> None:
+    """The output a digest points at is gone once history is folded, so telling the
+    model it "already saw" it would point at nothing."""
+    builder = ContextBuilder(max_chars=50)
+    assert builder.render_tool_output("secret map", step=1) == "secret map"
+    assert "already seen" in builder.render_tool_output("secret map", step=2)
+
+    builder.maybe_compact([Message(role="user", content="x" * 40) for _ in range(5)])
+
+    assert builder.render_tool_output("secret map", step=3) == "secret map"

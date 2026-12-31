@@ -13,14 +13,16 @@ import io
 import shlex
 import tarfile
 import time
+import uuid
 from collections.abc import Sequence
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 
 import docker
 import requests
 from docker.errors import APIError, DockerException, ImageNotFound, NotFound
 from docker.models.containers import Container
+from docker.models.networks import Network
 
 from runectl.config import (
     CONTAINER_NAME_PREFIX,
@@ -34,9 +36,12 @@ from runectl.config import (
     SANDBOX_WORKDIR,
 )
 from runectl.errors import SandboxError
-from runectl.sandbox.base import ExecResult
+from runectl.sandbox.base import SERVICE_HOST, ExecResult, ServiceSpec
 
 ARENA_IMAGE = "runectl/arena:kali"
+
+_SERVICE_DIR = "/srv/challenge"
+_SERVICE_START_TIMEOUT_S = 40
 
 
 class DockerSandbox:
@@ -50,7 +55,11 @@ class DockerSandbox:
         run_id: str | None = None,
         platform: str = SANDBOX_PLATFORM,
         client: docker.DockerClient | None = None,
+        service: ServiceSpec | None = None,
     ) -> None:
+        self._service = service
+        self._service_container: Container | None = None
+        self._service_network: Network | None = None
         self._image = image
         self._network = network
         self._platform = platform
@@ -86,22 +95,14 @@ class DockerSandbox:
         except (APIError, DockerException) as exc:
             raise SandboxError(f"could not reach the Docker daemon: {exc}") from exc
         self._remove_stale_namesake()
+        network = self._start_service(self._service) if self._service else self._network
         try:
             self._container = self._client.containers.run(
-                self._image,
                 name=self._name,
-                command="sleep infinity",
                 detach=True,
-                platform=self._platform,
-                mem_limit=SANDBOX_MEM_LIMIT,
-                nano_cpus=int(SANDBOX_CPUS * 1_000_000_000),
-                security_opt=["no-new-privileges"],
-                cap_drop=["ALL"],  # non-root already; dropping caps costs nothing here
-                privileged=False,
-                pids_limit=SANDBOX_PIDS_LIMIT,
-                environment=dict(SANDBOX_ENV),
-                network_mode=self._network,
+                network_mode=network,
                 working_dir=SANDBOX_WORKDIR,
+                **self._container_options(),
             )
         except APIError as exc:
             raise SandboxError(f"failed to start arena container: {exc}") from exc
@@ -109,6 +110,81 @@ class DockerSandbox:
         if not setup.ok:
             raise SandboxError(f"arena container failed workdir setup: {setup.stderr}")
         self._verify_non_root()
+        if self._service:
+            self._await_service(self._service)
+
+    def _container_options(self) -> dict[str, Any]:
+        """The image and the security posture, shared by both containers of a run."""
+        return {
+            "image": self._image,
+            "command": "sleep infinity",
+            "platform": self._platform,
+            "mem_limit": SANDBOX_MEM_LIMIT,
+            "nano_cpus": int(SANDBOX_CPUS * 1_000_000_000),
+            "security_opt": ["no-new-privileges"],
+            "cap_drop": ["ALL"],  # non-root already; dropping caps costs nothing here
+            "privileged": False,
+            "pids_limit": SANDBOX_PIDS_LIMIT,
+            "environment": dict(SANDBOX_ENV),
+        }
+
+    def _start_service(self, service: ServiceSpec) -> str:
+        """Run the challenge's server in its own container; return the shared network.
+
+        A second container is the point: the flag sits on the far side of a boundary
+        the agent has to attack through, instead of in a file it could `cat`.
+        ``--network none`` still means no route out, because the network is internal.
+        """
+        client = self._client
+        if client is None:  # start() assigns it before calling this
+            raise SandboxError("DockerSandbox: service started before the daemon was reached")
+        name = f"{self._name or CONTAINER_NAME_PREFIX + uuid.uuid4().hex[:12]}-{SERVICE_HOST}"
+        archive = io.BytesIO()
+        try:
+            with tarfile.open(fileobj=archive, mode="w") as tar:
+                # Owned by the image's user: a 0700 directory copied in with the host's
+                # uid is unreadable to the server that is supposed to serve it.
+                tar.add(service.directory, arcname=Path(_SERVICE_DIR).name, filter=self._own)
+        except OSError as exc:
+            raise SandboxError(f"could not read the challenge service files: {exc}") from exc
+        try:
+            self._service_network = client.networks.create(
+                name, driver="bridge", internal=self._network == "none"
+            )
+            self._service_container = client.containers.create(
+                name=name, network=name, **self._container_options()
+            )
+            # Reconnected only to add the alias, which `create` has no argument for.
+            self._service_network.disconnect(self._service_container)
+            self._service_network.connect(self._service_container, aliases=[SERVICE_HOST])
+            self._service_container.start()
+            self._service_container.put_archive(str(Path(_SERVICE_DIR).parent), archive.getvalue())
+            self._service_container.exec_run(
+                ["bash", "-c", f"{service.command} >/tmp/service.log 2>&1"],
+                workdir=_SERVICE_DIR,
+                detach=True,
+            )
+        except (DockerException, OSError, requests.RequestException) as exc:
+            raise SandboxError(f"failed to start the challenge service: {exc}") from exc
+        return name
+
+    def _await_service(self, service: ServiceSpec) -> None:
+        probe = (
+            f"for _ in $(seq {_SERVICE_START_TIMEOUT_S * 2}); do "
+            f"(exec 3<>/dev/tcp/{SERVICE_HOST}/{service.port}) 2>/dev/null && exit 0; "
+            "sleep 0.5; done; exit 1"
+        )
+        if self._raw_exec(probe, timeout_s=_SERVICE_START_TIMEOUT_S).ok:
+            return
+        log = ""
+        if self._service_container is not None:
+            with contextlib.suppress(DockerException, requests.RequestException):
+                result = self._service_container.exec_run(["tail", "-n", "20", "/tmp/service.log"])
+                log = cast(bytes, result.output).decode("utf-8", "replace").strip()
+        raise SandboxError(
+            f"the challenge service did not open port {service.port}. Command: {service.command}\n"
+            f"{log or '(it printed nothing)'}"
+        )
 
     def _verify_non_root(self) -> None:
         """Refuse to run the agent as root inside the sandbox (D2 posture).
@@ -189,15 +265,17 @@ class DockerSandbox:
         # stops. `timeout -k 5` escalates to SIGKILL if the command ignores the
         # SIGTERM at the deadline.
         cap = SANDBOX_OUTPUT_CAP_BYTES
+        # `stdbuf -o0`: head block-buffers into a pipe and only flushes at EOF, and
+        # a backgrounded child (`python3 -m http.server &`) holds the pipe open past
+        # the end of the command — so every byte the foreground part printed was lost.
         inner = (
             f"{{ {argv_or_script}\n }} "
-            f"1> >(head -c {cap} | tee -a {SANDBOX_LIVE_LOG_PATH}) "
-            f"2> >(head -c {cap} | tee -a {SANDBOX_LIVE_LOG_PATH} >&2)"
+            f"1> >(stdbuf -o0 head -c {cap} | tee -a {SANDBOX_LIVE_LOG_PATH}) "
+            f"2> >(stdbuf -o0 head -c {cap} | tee -a {SANDBOX_LIVE_LOG_PATH} >&2)"
         )
-        # ponytail: `timeout` signals only its direct child, so a command that
-        # backgrounds a process (`nc -lvnp 4444 &`) and exits can still leave the
-        # child holding the exec stream open. Upgrade path if that bites: run under
-        # `setsid` and kill the session on a Python-side deadline.
+        # `timeout` signals only its direct child, so a backgrounded process outlives
+        # the command. That is wanted: it is how the agent keeps a local copy of a
+        # service running between steps. The container's end is what stops it.
         wrapped = f"timeout -k 5 {timeout_s} bash -c {shlex.quote(inner)}"
         container = self._require_container()
         start = time.monotonic()
@@ -288,3 +366,11 @@ class DockerSandbox:
             with contextlib.suppress(Exception):
                 self._container.remove(force=True)
             self._container = None
+        if self._service_container is not None:
+            with contextlib.suppress(Exception):
+                self._service_container.remove(force=True)
+            self._service_container = None
+        if self._service_network is not None:
+            with contextlib.suppress(Exception):
+                self._service_network.remove()
+            self._service_network = None

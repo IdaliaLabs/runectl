@@ -14,6 +14,7 @@ Order of operations in the loop, which matters:
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -22,6 +23,11 @@ from runectl.progress.budgets import BudgetLedger, BudgetVerdict
 from runectl.progress.families import classify
 from runectl.progress.fingerprint import fingerprint
 from runectl.progress.signal import SignalBand, score
+
+# A redirect into a named file: `cat > solve.py <<EOF`, `xxd -r -p a >> b`. Not
+# `2>&1`, not `2>err`, not /dev/null.
+_REDIRECT = re.compile(r"(?<![0-9&>])>>?\s*(?!/dev/)['\"]?([\w./~-]+)")
+_SILENT_SETUP = re.compile(r"^\s*(?:mkdir|cp|mv|chmod|touch|ln|rm|kill|pkill)\b")
 
 
 @dataclass(frozen=True)
@@ -60,6 +66,16 @@ class ProgressTracker:
 
     def record(self, command: str, output: str, *, ok: bool, step: int) -> ProgressAssessment:
         family = classify(command, overrides=self.category.tactic_families)
+        written = _REDIRECT.findall(command)
+        for filename in written:
+            self.note_file_written(filename)
+        if ok and not output.strip() and (written or _SILENT_SETUP.search(command)):
+            # Saving a script or making a directory prints nothing when it works.
+            # Scored as empty output it was a miss, and four of them blocked the
+            # family of whatever word the script happened to contain.
+            return ProgressAssessment(
+                family="write", fingerprint="", delta=0.0, signal="none", repeated=False
+            )
         digest = fingerprint(output)
         repeated = digest in self._seen
         delta, band = score(
@@ -85,6 +101,9 @@ class ProgressTracker:
         self._recent.append(summary)
         del self._recent[:-6]
         return assessment
+
+    def note_file_written(self, filename: str) -> None:
+        self._ledger.file_written(filename)
 
     def note_blocked(self, family: str, reason: str, *, step: int) -> None:
         """Record that a budget refused a command before it ran.

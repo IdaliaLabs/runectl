@@ -19,6 +19,7 @@ from runectl.categories.schema import Category
 from runectl.flags.judge import ToolObservation
 from runectl.providers.base import Message
 from runectl.providers.registry import ModelInfo, ProviderName
+from runectl.sandbox.base import ServiceSpec
 
 
 class Challenge(BaseModel):
@@ -29,6 +30,7 @@ class Challenge(BaseModel):
     description: str
     files: tuple[Path, ...] = ()
     flag_format: str | None = None
+    service: ServiceSpec | None = None
 
 
 @dataclass

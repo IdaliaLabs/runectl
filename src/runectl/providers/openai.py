@@ -128,6 +128,17 @@ def _is_summary_unverified(exc: openai.APIError) -> bool:
     return "summary" in text and ("verif" in text or "not supported" in text or "unsupported" in text)
 
 
+def _stop_reason(response: Any) -> str:
+    """`status` alone says "incomplete" for both a cut-off reply and a filtered one."""
+    details = getattr(response, "incomplete_details", None)
+    reason = getattr(details, "reason", None)
+    if reason == "max_output_tokens":
+        return "max_tokens"
+    if reason == "content_filter":
+        return "refusal"
+    return response.status or "unknown"
+
+
 class OpenAIProvider:
     def __init__(
         self,
@@ -227,7 +238,7 @@ class OpenAIProvider:
             text="".join(text_parts),
             tool_calls=tuple(tool_calls),
             usage=_usage(response.usage),
-            stop_reason=response.status or "unknown",
+            stop_reason=_stop_reason(response),
             thinking_text="\n".join(thinking_parts),
             thinking_blocks=tuple(thinking_blocks),
         )
