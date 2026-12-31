@@ -81,7 +81,8 @@ runectl ctf run  https://ctf.example.org --budget 20 --submit   # also submits
 ```
 
 `--budget` is a ceiling for the whole event and is required. Running the command again continues where it
-stopped; with `--submit` it first sends flags that an earlier run found. `--watch 300` keeps looking for new
+stopped; with `--submit` it first sends flags that an earlier run found, or that were held and have since been accepted with
+`runectl approve`. `--watch 300` keeps looking for new
 challenges. `runectl ui` shows the event as a board. Check that the event's rules allow automated
 solving before using it.
 
@@ -101,7 +102,7 @@ Two forms work without being in the list:
 | Model id | Talks to |
 |---|---|
 | `local/NAME` | an OpenAI-compatible server such as Ollama or LM Studio, at `RUNECTL_LOCAL_URL` (default `http://localhost:11434/v1`). No key, no cost |
-| `openrouter/VENDOR/NAME` | OpenRouter |
+| `openrouter/VENDOR/NAME` | OpenRouter. Its reported price counts against the limits |
 
 Some models cannot turn reasoning off. The cheapest level they accept is used and recorded.
 

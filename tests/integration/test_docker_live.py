@@ -34,6 +34,21 @@ def test_foreground_output_survives_a_backgrounded_process() -> None:
     assert (result.stdout, result.stderr) == ("printed\n", "oops\n")
 
 
+def test_input_files_keep_their_place_and_belong_to_the_agent(tmp_path: Path) -> None:
+    (tmp_path / "a.txt").write_text("one")
+    with sandbox_session(DockerSandbox(network="none", run_id="live-files")) as sandbox:
+        sandbox.put_inputs({"a.txt": tmp_path / "a.txt", "app/lib/b.txt": tmp_path / "a.txt"})
+        result = sandbox.exec("cat a.txt app/lib/b.txt && touch app/lib/new && rm a.txt", timeout_s=20)
+    assert (result.ok, result.stdout) == (True, "oneone")
+
+
+def test_arm64_source_can_be_built_and_run() -> None:
+    with sandbox_session(DockerSandbox(network="none", run_id="live-arm")) as sandbox:
+        sandbox.write_file("x.c", b"int main(void) { return 7; }")
+        result = sandbox.exec("aarch64-linux-gnu-gcc -static x.c -o x && qemu-aarch64 ./x", timeout_s=60)
+    assert result.exit_code == 7
+
+
 def test_a_service_is_reachable_and_its_files_are_not(tmp_path: Path) -> None:
     (tmp_path / "hello.txt").write_text("hello from the service")
     service = ServiceSpec(command="python3 -m http.server 8000", port=8000, directory=tmp_path)
