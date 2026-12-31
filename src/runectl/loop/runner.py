@@ -616,6 +616,8 @@ class Runner:
             FlagDecision(step=step, flag=flag, decision=verdict.decision, reason=verdict.reason)
         )
         if verdict.decision == "rejected":
+            if verdict.suspect:
+                state.suspect = flag
             # A rejection is feedback: the run continues.
             state.history.append(
                 Message(
@@ -675,6 +677,14 @@ class Runner:
     def _finish(self, started: float, *, outcome: Outcome, exit_code: int) -> RunOutcome:
         state = self.state
         duration = time.monotonic() - started
+        if outcome == "exhausted" and state.suspect:
+            outcome, exit_code, state.flag = "candidate", 2, state.suspect
+            self._writer.emit(
+                FlagDecision(
+                    step=state.step, flag=state.suspect, decision="pending",
+                    reason="held for approval: it looked planted, but the run found nothing better",
+                )
+            )
         self._writer.emit(
             RunFinished(
                 outcome=outcome,

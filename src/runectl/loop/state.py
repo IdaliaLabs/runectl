@@ -64,3 +64,5 @@ class RunState:
     blocked_steps: int = 0
 
     flag: str | None = None
+    # A flag the judge rejected only for looking planted.
+    suspect: str | None = None

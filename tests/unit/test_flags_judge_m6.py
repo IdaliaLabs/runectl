@@ -97,10 +97,11 @@ def test_provenance_is_mandatory() -> None:
     assert "provenance" in verdict.reason
 
 
-def test_citing_an_observation_that_does_not_contain_the_flag_is_rejected() -> None:
-    verdict = _judge().judge(flag=FLAG, history=_corroborated(), fallback_seq=99, provenance="seq 7")
-    assert verdict.decision == "rejected"
-    assert "cited" in verdict.reason
+def test_a_wrong_citation_is_judged_on_the_output_that_does_show_the_flag() -> None:
+    history = _corroborated()
+    verdict = _judge().judge(flag=FLAG, history=history, fallback_seq=99, provenance="seq 7")
+    assert verdict.decision == "finalized"
+    assert FLAG in next(obs for obs in history if obs.seq == verdict.provenance_seq).text
 
 
 def test_citing_the_agents_own_echo_is_rejected() -> None:

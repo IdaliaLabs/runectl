@@ -143,3 +143,15 @@ def test_stop_ends_the_run_between_steps_and_notes_reach_the_model() -> None:
     outcome, _, runner = _run([], stop=stop, notes="look at the header")
     assert (outcome.outcome, outcome.exit_code) == ("stopped", 130)
     assert "look at the header" in runner.state.history[0].content
+
+
+def test_a_flag_that_only_looked_planted_is_held_when_nothing_better_turns_up() -> None:
+    look = _call("run_command", command="pdftotext a.pdf -", reasoning="read it")
+    quiet = [_say("")] * 3
+    outcome, events, _ = _run(
+        [look, _submit("flag{under_the_bar}", FIRST_SEQ), *quiet],
+        output="This is not the flag, keep looking\nflag{under_the_bar}",
+    )
+    assert (outcome.outcome, outcome.flag, outcome.exit_code) == ("candidate", "flag{under_the_bar}", 2)
+    decisions = [e.decision for e in events if isinstance(e, FlagDecision)]
+    assert decisions == ["rejected", "pending"]

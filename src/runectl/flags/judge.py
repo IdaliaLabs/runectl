@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Literal, Protocol
 
 from runectl.flags import decoys, plausibility
@@ -34,6 +34,13 @@ _MIN_PAYLOAD_LEN = 8
 
 _SEQ_IN_TEXT = re.compile(r"\d+")
 
+# A row of `xxd` or `hexdump -C`.
+_DUMP_ROW = re.compile(
+    r"^[0-9a-f]{7,8}(?::[ ](?P<xxd>(?:[0-9a-f]{2,4}[ ])+)[ ]"
+    r"|[ ]{2}(?P<hexdump>(?:[0-9a-f]{2}[ ]{1,2})+)[ ]*\|)",
+    re.MULTILINE,
+)
+
 _HEX_BYTES = re.compile(r"(?:[0-9a-fA-F]{2}){4,}")
 
 # Checks whose failure holds a candidate under `gated`; other results are only recorded.
@@ -41,6 +48,12 @@ _GATING_CHECKS = frozenset({"flag_format", "rederivation", "not_assembled"})
 
 # JSON escapes and everything that is not a letter or digit.
 _JOINERS = re.compile(r"\\[nrt]|[\W_]+")
+
+
+def _undumped(text: str) -> str:
+    """The bytes behind the hex dumps in this text, where a flag is otherwise cut at each row."""
+    rows = (m["xxd"] or m["hexdump"] for m in _DUMP_ROW.finditer(text))
+    return "".join(bytes.fromhex(r).decode("latin-1") for r in rows if len(r.replace(" ", "")) % 2 == 0)
 
 
 def _payload_of(flag: str) -> str:
@@ -120,7 +133,7 @@ class ToolObservation:
 
     @property
     def text(self) -> str:
-        return f"{self.stdout}\n{self.stderr}\n{self.image_text}"
+        return f"{self.stdout}\n{self.stderr}\n{self.image_text}\n{_undumped(self.stdout)}"
 
 
 @dataclass(frozen=True)
@@ -156,6 +169,8 @@ class JudgeVerdict:
     checks: tuple[Check, ...] = field(default_factory=tuple)
     # Set whenever re-derivation executed a command; recorded as `flag.rederived`.
     rederivation: Rederivation | None = None
+    # Rejected only for looking planted: held after all if the run finds nothing better.
+    suspect: bool = False
 
     @property
     def accepted(self) -> bool:
@@ -231,7 +246,8 @@ class FlagJudge:
                     f"looks planted: {decoy.reason}. Look for another flag. If this one still "
                     "stands after that, submit it again and it is held for the operator"
                 )
-                return self._rejected(source.seq, detail, checks)
+                rejected = self._rejected(source.seq, detail, checks)
+                return replace(rejected, suspect=flag not in self._description)
             return JudgeVerdict(
                 decision="pending",
                 provenance_seq=source.seq,
@@ -312,7 +328,7 @@ class FlagJudge:
 
     def _evident_in(self, text: str, flag: str) -> bool:
         """Does this text carry the flag — whole, or as its earned payload?"""
-        if flag in text:
+        if flag in text or flag in _undumped(text):
             return True
         if not self._payload_is_provenance(flag):
             return False
@@ -357,8 +373,10 @@ class FlagJudge:
                     "and submit again; the wrapper does not have to be printed"
                 )
             return None, (
-                "the flag does not appear in any tool output. If the challenge states a wrapper for "
-                "a computed value, keep that wrapper exactly; otherwise find the flag itself"
+                "the flag does not appear in any tool output, which does not mean it is wrong. If a "
+                "command showed it in parts, print it whole with a command that does not contain it and "
+                "submit it again. If the challenge states a wrapper for a computed value, keep that "
+                "wrapper exactly"
             )
         if not supported:
             return None, (
@@ -377,16 +395,8 @@ class FlagJudge:
                 "[observation seq=N] header of the tool result where the flag appeared."
             )
 
-        by_seq = {obs.seq: obs for obs in supported}
-        if cited in by_seq:
-            return by_seq[cited], ""
-        if any(obs.seq == cited for obs in matches):
-            # An earlier observation shows the value from before the agent typed it: judge that one.
-            return supported[0], ""
-        return None, (
-            f"the flag does not appear in the observation you cited (seq {cited}). "
-            "Cite the seq of the tool result you actually read it in."
-        )
+        # A wrong citation is a slip, not a wrong flag: judge the first output that shows the value.
+        return next((obs for obs in supported if obs.seq == cited), supported[0]), ""
 
     def _corroboration(self, flag: str, history: Sequence[ToolObservation]) -> int:
         """How many independent observations produced this string.
