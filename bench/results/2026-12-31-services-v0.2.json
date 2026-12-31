@@ -1,0 +1,66 @@
+{
+ "suite": "bench/services",
+ "model": "claude-haiku-5-5",
+ "commit": "59e9ba7",
+ "via": "development harness: the real loop, checks and sandbox, with the model reached through a command-line client instead of the provider API",
+ "total": 8,
+ "solved": 8,
+ "cases": [
+  {
+   "name": "next-draw",
+   "category": "crypto",
+   "status": "solved",
+   "steps": 4,
+   "cost_usd": 0.00236986
+  },
+  {
+   "name": "next-draw",
+   "category": "crypto",
+   "status": "solved",
+   "steps": 4,
+   "cost_usd": 0.00229926
+  },
+  {
+   "name": "next-draw",
+   "category": "crypto",
+   "status": "solved",
+   "steps": 3,
+   "cost_usd": 0.0014408700000000001
+  },
+  {
+   "name": "next-draw",
+   "category": "crypto",
+   "status": "solved",
+   "steps": 3,
+   "cost_usd": 0.00161883
+  },
+  {
+   "name": "quickfire",
+   "category": "misc",
+   "status": "solved",
+   "steps": 11,
+   "cost_usd": 0.01303516
+  },
+  {
+   "name": "quickfire",
+   "category": "misc",
+   "status": "solved",
+   "steps": 8,
+   "cost_usd": 0.00642838
+  },
+  {
+   "name": "quickfire",
+   "category": "misc",
+   "status": "solved",
+   "steps": 8,
+   "cost_usd": 0.00746958
+  },
+  {
+   "name": "quickfire",
+   "category": "misc",
+   "status": "solved",
+   "steps": 6,
+   "cost_usd": 0.0039656000000000005
+  }
+ ]
+}

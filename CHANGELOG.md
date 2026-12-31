@@ -37,6 +37,7 @@ option.
 - Budgets no longer block plain shell and script use.
 - The sandbox recipe ships with the package, so installing without a clone works.
 - Cassettes recorded by earlier versions do not replay.
+- Benchmarks run without internet access unless `--network bridge` is given. Online, a run can find the write-up.
 
 ### Removed
 - The terminal interface, replaced by `runectl ui`.
@@ -45,11 +46,14 @@ option.
 ### Fixed
 - A correct flag was rejected when it was a short number, when it was read next to the compiler symbol
   `frame_dummy`, or when the model cited a later copy of it.
+- A correct flag was turned away when it was printed only in a hex dump, when a short value followed a label, or
+  when the text around it said it was not the flag. The last kind is held if the run finds nothing better.
 - A flag whose value the model typed in pieces and joined was accepted. It is held.
 - `solve` kept only the base names of a directory's files, so two with the same name overwrote each other.
 - A command that left a process running in the background lost all its output.
 - A tool call cut off at the output limit could run half-written.
 - A flag from a solver slower than 60 seconds could not be confirmed.
+- A fresh install could fail on a missing `httpx`. The provider SDKs now have an upper version bound.
 - The sandbox image did not build against current pwndbg. That tool is now pinned.
 
 ## 0.1.5 (2026-09-13)

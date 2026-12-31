@@ -49,7 +49,15 @@ image, which is about 9 GB. An attempt stops once it has spent $0.50; `--max-cos
 
 ## Results
 
-RESULTS
+| Suite | Before 0.2 | 0.2 |
+|---|---|---|
+| [InterCode-CTF](https://github.com/princeton-nlp/intercode), 78 picoCTF tasks | 65 solved | 73 solved, 1 wrong flag, in each of two runs |
+| Practice suite, 9 challenges, 4 times each | 28 of 36, 4 wrong flags | 36 of 36, no wrong flag |
+
+Measured on 2026-12-31 with `claude-haiku-5-5`, a small model, one attempt per challenge, at less than two cents
+per solve. These are old public challenges, and both suites were used to find the faults 0.2 fixes, so read this as a
+comparison between versions and not as a success rate on new challenges. The model was reached through a command-line
+client instead of the provider API. [bench/results](bench/results/README.md) has the failures and the full reports.
 
 ## How it works
 
