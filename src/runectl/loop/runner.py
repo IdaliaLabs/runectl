@@ -107,7 +107,7 @@ def _combined_output(result: object) -> str:
     parts = [p for p in (stdout, stderr) if p]
     if exit_code not in (None, 0):
         parts.append(f"[exit code {exit_code}]")
-    return "\n".join(parts) or "(no output, exit code 0)"
+    return "\n".join(parts)
 
 
 Outcome = Literal["solved", "candidate", "exhausted", "error"]
@@ -527,7 +527,10 @@ class Runner:
                     duration_s=result.duration_s,
                 )
             )
-            rendered = self._context.render_tool_output(combined_output, step=step)
+            rendered = (
+                self._context.render_tool_output(combined_output, step=step)
+                or "(no output, exit code 0)"
+            )
             # D15 §1 requires the agent to cite where it saw a flag. It can only
             # do that if it can see the seq numbers, so every tool result carries
             # its own — this header is the provenance vocabulary.

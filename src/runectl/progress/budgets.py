@@ -101,11 +101,16 @@ class BudgetLedger:
         self._family_misses[family] = self._family_misses.get(family, 0) + 1
         self._hypothesis_misses[key] = self._hypothesis_misses.get(key, 0) + 1
 
-    def file_written(self, filename: str) -> None:
-        """Forget the misses of every command that mentions a file that just changed."""
+    def file_written(self, filename: str, *, by: str = "") -> None:
+        """Forget the misses of every command that mentions a file that just changed.
+
+        Except those of ``by``, the command that wrote it: `python3 solve.py > out.txt`
+        names its own output, and would otherwise never be blocked.
+        """
         name = filename.rsplit("/", 1)[-1].lower()
+        writer = hypothesis_key(by)
         if name:
-            for key in [k for k in self._hypothesis_misses if name in k]:
+            for key in [k for k in self._hypothesis_misses if name in k and k != writer]:
                 del self._hypothesis_misses[key]
 
     @property

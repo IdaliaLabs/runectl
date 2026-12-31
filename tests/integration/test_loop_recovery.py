@@ -23,7 +23,7 @@ from runectl.sandbox.base import ExecResult, Sandbox
 from runectl.sandbox.stub import StubSandbox, ok
 from runectl.tools.dispatch import ToolDispatcher
 from runectl.tools.schema import ToolSchema
-from runectl.trace.events import ErrorEvent, ToolCall
+from runectl.trace.events import ErrorEvent, ProgressScored, ToolCall
 from runectl.trace.reader import load_run
 from runectl.trace.store import Store
 
@@ -169,6 +169,23 @@ def test_writing_a_script_is_not_a_miss() -> None:
     assert tracker.due_shift() is None
 
 
+def test_a_failing_command_that_redirects_is_still_blocked() -> None:
+    tracker = ProgressTracker(category=load_category("crypto"))
+    for step in (1, 2):
+        tracker.record("python3 solve.py > out.txt", "Traceback", ok=False, step=step)
+    assert tracker.check_budget("python3 solve.py > out.txt").blocked
+
+
+def test_the_loop_does_not_score_a_silent_command_as_progress() -> None:
+    write = _reply("tool_use", command="cat > a.py <<'EOF'\nx\nEOF")
+    outcome, provider, events = _run(
+        [write, *[_reply("end_turn")] * 3], sandbox=StubSandbox(default=ok(""))
+    )
+    assert "(no output, exit code 0)" in provider.messages[2].content
+    assert outcome.progress_steps == 0
+    assert [e.family for e in events if isinstance(e, ProgressScored)] == ["write"]
+
+
 def test_a_rewritten_script_may_run_again() -> None:
     tracker = ProgressTracker(category=load_category("pwn"))
     for step in (1, 2):
@@ -205,6 +222,10 @@ def test_progress_elsewhere_lifts_a_family_block() -> None:
         ("Visit http://chal.example.org/", True),
         ("Factor n = 86812553978993 to read the message. e = 3", False),
         ("Use the key in enc.txt.", False),
+        ("Built with OpenSSL 1.1 2021 and python 3.12 64 bit.", False),
+        ("mt19937.py 624 outputs; see chall.py:42. The server is up to date.", False),
+        ("Background reading: https://github.com/x/y", False),
+        ("The capture shows traffic to 10.0.0.5:443.", False),
     ],
 )
 def test_an_offline_category_goes_online_only_for_a_named_target(

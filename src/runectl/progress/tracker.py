@@ -68,11 +68,12 @@ class ProgressTracker:
         family = classify(command, overrides=self.category.tactic_families)
         written = _REDIRECT.findall(command)
         for filename in written:
-            self.note_file_written(filename)
+            self._ledger.file_written(filename, by=command)
         if ok and not output.strip() and (written or _SILENT_SETUP.search(command)):
             # Saving a script or making a directory prints nothing when it works.
             # Scored as empty output it was a miss, and four of them blocked the
             # family of whatever word the script happened to contain.
+            self._consecutive_errors = 0
             return ProgressAssessment(
                 family="write", fingerprint="", delta=0.0, signal="none", repeated=False
             )

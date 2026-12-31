@@ -5,7 +5,7 @@ for the first time — Google in the morning, OpenAI in the afternoon — and ei
 out between them. Those entries are under *Live verification* and are the most consequential
 part of this file.
 
-M0–M9 are built, typed and green: 532 tests passing, `mypy --strict` clean, `ruff` clean.
+M0–M9 are built, typed and green: 541 tests passing, `mypy --strict` clean, `ruff` clean.
 This file states what that does and does not cover, so that nothing here surprises a reader
 at run time.
 

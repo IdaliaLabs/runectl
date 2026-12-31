@@ -15,6 +15,7 @@ import typer
 from runectl.trace.events import (
     Event,
     FlagCandidate,
+    FlagDecision,
     FlagRederived,
     ProgressScored,
     ToolCall,
@@ -57,9 +58,11 @@ def render(manifest: RunManifest, events: Iterable[Event]) -> str:
     results: dict[int, ToolResultEvent] = {}
     kept: set[int] = set()
     scripts: dict[str, str] = {}
+    scripts_at: dict[int, dict[str, str]] = {}  # what each command could have run
     step_of_seq: dict[int, int] = {}
-    candidate: FlagCandidate | None = None
-    rederived: FlagRederived | None = None
+    submitted = candidate = None
+    rerun = rederived = None
+    decision = ""
     for event in events:
         payload = event.payload()
         if isinstance(payload, ToolCall):
@@ -67,15 +70,19 @@ def render(manifest: RunManifest, events: Iterable[Event]) -> str:
             if payload.tool == "write_file":
                 name = str(payload.arguments.get("filename", ""))
                 scripts[name] = str(payload.arguments.get("content", ""))
+            else:
+                scripts_at[payload.step] = dict(scripts)
         elif isinstance(payload, ToolResultEvent):
             results[payload.step] = payload
             step_of_seq[event.seq] = payload.step
         elif isinstance(payload, ProgressScored) and payload.delta > 0:
             kept.add(payload.step)
-        elif isinstance(payload, FlagCandidate) and manifest.flag in (None, payload.flag):
-            candidate, rederived = payload, None
+        elif isinstance(payload, FlagCandidate):
+            submitted, rerun = payload, None
         elif isinstance(payload, FlagRederived):
-            rederived = payload
+            rerun = payload
+        elif isinstance(payload, FlagDecision) and payload.decision != "rejected":
+            candidate, rederived, decision = submitted, rerun, payload.decision
     if candidate and candidate.provenance_seq in step_of_seq:
         kept.add(step_of_seq[candidate.provenance_seq])
 
@@ -101,15 +108,20 @@ def render(manifest: RunManifest, events: Iterable[Event]) -> str:
     parts.append("## Steps that made progress")
     parts += steps or ["No step was scored as progress."]
 
-    used = " ".join(str(calls[n].arguments.get("command", "")) for n in kept if n in calls)
-    final = {name: body for name, body in scripts.items() if Path(name).name in used}
+    final: dict[str, str] = {}
+    for n in sorted(kept & scripts_at.keys()):
+        command = str(calls[n].arguments.get("command", ""))
+        final.update(
+            {name: body for name, body in scripts_at[n].items() if Path(name).name in command}
+        )
     if final:
         parts.append("## Scripts")
         for name, body in final.items():
             parts += [f"`{name}`", _fence(body, "python" if name.endswith(".py") else "")]
 
     if candidate:
-        parts += ["## Flag", f"`{candidate.flag}`", candidate.how_found.strip()]
+        held = " (held for approval)" if decision == "pending" else ""
+        parts += [f"## Flag{held}", f"`{candidate.flag}`", candidate.how_found.strip()]
         if rederived:
             verb = "printed the flag again" if rederived.matched else "did not print the flag"
             parts.append(f"The command that produced it was run a second time and {verb}.")

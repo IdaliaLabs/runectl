@@ -291,10 +291,19 @@ def _service_from(raw: object, base: Path, path: Path) -> ServiceSpec:
         raise UsageError(f"{path}: invalid [service] table: {problems}") from exc
 
 
-# `nc host 1337`, `host.example:1337`, `10.0.0.5 1337`, or a URL.
-_REMOTE_TARGET = re.compile(
-    r"https?://\S+|\bnc(?:at)?\s+(?:-\S+\s+)*[\w.-]+\s+\d{2,5}\b"
-    r"|\b[\w-]+(?:\.[\w-]+)+(?::|\s+(?:port\s+)?)\d{2,5}\b",
+# `nc host 1337` is unambiguous. A URL or `host:port` is not: it can be a reference
+# link, a file and line, or an address from the story, so it also needs a word that
+# says something is there to connect to.
+_NETCAT = re.compile(r"\bnc(?:at)?\s+(?:-\S+\s+)*[\w.-]+\s+\d{2,5}\b", re.IGNORECASE)
+_ADDRESS = re.compile(
+    r"https?://\S+"
+    r"|\b(?:\d{1,3}(?:\.\d{1,3}){3}|(?:[\w-]+\.)+(?!(?:py|c|cpp|h|js|rb|go|rs|java|php|sh|sage"
+    r"|txt|md|log|json)\b)[a-z]{2,}):\d{2,5}\b",
+    re.IGNORECASE,
+)
+_CONNECT_CUE = re.compile(
+    r"\b(?:connect|visit|browse to|(?:is|are) (?:running|listening|hosted|live|up|available|at)"
+    r"|running at|remote (?:service|server|host|instance)|instance|oracle)\b",
     re.IGNORECASE,
 )
 
@@ -306,7 +315,9 @@ def needs_network(challenge: Challenge, default: str) -> bool:
     connection with nothing saying why. This picks the network mode and nothing else:
     triage still never sees the description (D10).
     """
-    return default == "none" and bool(_REMOTE_TARGET.search(challenge.description))
+    text = challenge.description
+    named = _NETCAT.search(text) or (_ADDRESS.search(text) and _CONNECT_CUE.search(text))
+    return default == "none" and bool(named)
 
 
 @dataclass(frozen=True)
