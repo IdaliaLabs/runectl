@@ -1,4 +1,4 @@
-"""Sortable run-id generation (D3)."""
+"""Sortable run-id generation."""
 
 from __future__ import annotations
 

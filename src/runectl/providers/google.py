@@ -1,23 +1,7 @@
-"""Google (Gemini) adapter (D5).
+"""Google (Gemini) adapter.
 
-NOTE for reviewers: this adapter's shape was verified against the installed
-`google-genai` SDK (types, field names, `models.generate_content` signature,
-exception hierarchy) but was never exercised against the live API — no Google
-key was available in the build environment, and Gemini's function-calling
-message shape (role mapping for tool results in particular) is the least
-certain of the three adapters. See the M4 handoff report before trusting it
-for a real run.
-
-Extended thinking (D20, added 2026-09-09): **request-side only, unverified
-against a live service, same as the rest of this adapter.** `google-genai`'s
-`ThinkingConfig.thinking_level` enum is `LOW`/`MEDIUM`/`HIGH` only (no
-xhigh/max — the registry's `max_thinking_level="high"` for both Gemini models
-reflects that; `resolve_thinking_level` clamps before this adapter ever sees a
-level outside that set) and `include_thoughts=True` is required to get thought
-summaries back at all. A returned `Part` with `.thought` true carries a thought
-summary in `.text` and an opaque `.thought_signature` for replay continuity —
-handled the same way Anthropic's thinking-block signature is (see
-`anthropic.py`), by round-tripping it back unchanged rather than inspecting it.
+`include_thoughts=True` is needed to get thought summaries. Each thought part and its
+`thought_signature` are replayed unchanged.
 """
 
 from __future__ import annotations
@@ -26,6 +10,8 @@ import base64
 import re
 from collections.abc import Sequence
 
+import httpx
+import httpx2
 from google import genai
 from google.genai import errors as genai_errors
 from google.genai import types
@@ -34,10 +20,10 @@ from runectl.providers.base import (
     Completion,
     Message,
     ToolCallRequest,
-    TransientProviderError,
     Usage,
     api_error,
     auth_error,
+    transient_or_billing,
 )
 from runectl.providers.registry import ThinkingLevel
 from runectl.tools.schema import ToolSchema, to_google
@@ -58,15 +44,17 @@ def _is_transient(exc: genai_errors.APIError) -> bool:
 _RETRY_DELAY_RE = re.compile(r"'retryDelay':\s*'(\d+(?:\.\d+)?)s'|retry in (\d+(?:\.\d+)?)s")
 
 
-def _retry_after(exc: Exception) -> float | None:
-    """Pull Gemini's own stated wait out of a 429.
+# google-genai lets transport failures propagate as raw httpx errors; retry them too.
+_TRANSPORT_ERRORS: tuple[type[Exception], ...] = (
+    httpx.TimeoutException,
+    httpx.TransportError,
+    httpx2.TimeoutException,
+    httpx2.TransportError,
+)
 
-    It supplies one in two places — a `RetryInfo.retryDelay` detail and the
-    prose "Please retry in 34.8s" — and the free tier's per-minute quota
-    routinely asks for longer than our whole exponential schedule. The SDK
-    surfaces the body as text rather than a typed field, so this reads it back
-    out; a miss just means the default backoff applies.
-    """
+
+def _retry_after(exc: Exception) -> float | None:
+    """Gemini's stated wait from a 429, read from the error text; None falls back to backoff."""
     match = _RETRY_DELAY_RE.search(str(exc))
     if match is None:
         return None
@@ -74,14 +62,7 @@ def _retry_after(exc: Exception) -> float | None:
 
 
 def _thought_part_to_dict(part: types.Part) -> dict[str, object]:
-    """Store a thought ``Part`` as a JSON-safe dict (D20).
-
-    ``thought_signature`` is opaque bytes that are not guaranteed to be valid
-    UTF-8, so it is base64-encoded here rather than handed to pydantic's plain
-    ``model_dump()`` — a raw non-UTF-8 ``bytes`` value inside an ``Any``-typed
-    dict field raises ``UnicodeDecodeError`` the moment anything (the trace
-    writer, the cassette recorder) tries to serialize it as JSON.
-    """
+    """A thought ``Part`` as a JSON-safe dict: `thought_signature` is raw bytes, so it is base64-encoded."""
     signature = part.thought_signature
     return {
         "thought": True,
@@ -102,11 +83,19 @@ def _to_google_contents(messages: Sequence[Message]) -> list[types.Content]:
         if message.role == "system":
             continue
         if message.role == "user":
-            out.append(types.Content(role="user", parts=[types.Part(text=message.content)]))
+            pictures = [
+                types.Part.from_bytes(data=base64.b64decode(i.data), mime_type=i.media_type)
+                for i in message.images
+            ]
+            out.append(
+                types.Content(role="user", parts=[types.Part(text=message.content), *pictures])
+            )
         elif message.role == "assistant":
+            # Skip a wholly empty assistant turn: parts=[] is a 400.
+            if not message.content and not message.tool_calls and not message.thinking_blocks:
+                continue
             parts: list[types.Part] = []
-            # D20 — thought parts must be replayed back first, ahead of the
-            # visible text and function calls, for continuity across turns.
+            # Thought parts are replayed first, ahead of text and function calls.
             parts.extend(_dict_to_thought_part(d) for d in message.thinking_blocks)
             if message.content:
                 parts.append(types.Part(text=message.content))
@@ -116,9 +105,7 @@ def _to_google_contents(messages: Sequence[Message]) -> list[types.Content]:
                         function_call=types.FunctionCall(
                             id=call.id, name=call.name, args=call.arguments
                         ),
-                        # Without this Gemini rejects the whole request with a
-                        # 400: "Function call is missing a thought_signature in
-                        # functionCall parts." Found on the first live run.
+                        # Gemini rejects a function call replayed without its thought_signature.
                         thought_signature=(
                             base64.b64decode(call.provider_signature)
                             if call.provider_signature
@@ -137,6 +124,13 @@ def _to_google_contents(messages: Sequence[Message]) -> list[types.Content]:
                                 id=message.tool_call_id,
                                 name=message.tool_name or "",
                                 response={"output": message.content},
+                                parts=[
+                                    types.FunctionResponsePart.from_bytes(
+                                        data=base64.b64decode(i.data), mime_type=i.media_type
+                                    )
+                                    for i in message.images
+                                ]
+                                or None,
                             )
                         )
                     ],
@@ -157,21 +151,10 @@ def _function_declarations(tools: Sequence[ToolSchema]) -> list[types.FunctionDe
 
 
 def _usage(usage: types.GenerateContentResponseUsageMetadata | None) -> Usage:
-    """Account for cached and thinking tokens, both of which were being dropped (D18).
+    """Split cached and thinking tokens out of the Gemini usage counts.
 
-    Fixed 2026-09-11. Two separate leaks, in opposite directions:
-
-    - `cached_content_token_count` was ignored, so a cache hit was billed at the
-      full input rate — `Usage.input_tokens` is documented as uncached input
-      only, and `prompt_token_count` is the total.
-    - `thoughts_token_count` was ignored, and Gemini reports thinking tokens
-      *outside* `candidates_token_count` while still billing them at the output
-      rate. With thinking on, every reasoning token was free as far as the
-      ledger knew — the understatement grew with exactly the setting that makes
-      a run expensive.
-
-    Google does not bill cache writes separately, so `cache_write_tokens` stays
-    zero.
+    `prompt_token_count` includes cached tokens, and `thoughts_token_count` is billed as output but
+    not included in `candidates_token_count`.
     """
     if usage is None:
         return Usage(input_tokens=0, output_tokens=0)
@@ -188,7 +171,10 @@ def _usage(usage: types.GenerateContentResponseUsageMetadata | None) -> Usage:
 class GoogleProvider:
     def __init__(self, *, model_id: str, api_key: str, client: genai.Client | None = None) -> None:
         self._model_id = model_id
-        self._client = client or genai.Client(api_key=api_key)
+        # The SDK has no request timeout by default.
+        self._client = client or genai.Client(
+            api_key=api_key, http_options=types.HttpOptions(timeout=120_000)
+        )
 
     def complete(
         self,
@@ -216,13 +202,20 @@ class GoogleProvider:
                 contents=_to_google_contents(messages),
                 config=config,
             )
+        except _TRANSPORT_ERRORS as exc:
+            raise transient_or_billing("Google", exc, _retry_after(exc)) from exc
         except genai_errors.APIError as exc:
             if _is_transient(exc):
-                raise TransientProviderError(str(exc), _retry_after(exc)) from exc
-            if isinstance(exc, genai_errors.ClientError) and exc.code in (401, 403):
+                raise transient_or_billing("Google", exc, _retry_after(exc)) from exc
+            # A bad Gemini key is a 400 API_KEY_INVALID, not a 401/403, so the text is matched too.
+            text = str(exc).lower()
+            if isinstance(exc, genai_errors.ClientError) and (
+                exc.code in (401, 403)
+                or "api key not valid" in text
+                or "api_key_invalid" in text
+            ):
                 raise auth_error("Google", exc) from exc
-            # Any other API error (400/404/422, an unexpected client/server error):
-            # a clean ProviderError, never a raw traceback.
+            # Any other API error becomes a ProviderError.
             raise api_error("Google", exc) from exc
 
         text_parts: list[str] = []
@@ -233,9 +226,7 @@ class GoogleProvider:
         parts = candidates[0].content.parts if candidates and candidates[0].content else None
         for part in parts or []:
             if part.thought:
-                # A thought part's `.text` is the thought summary, not the
-                # visible reply — routing it into text_parts would leak the
-                # model's reasoning into the conversation as if it had said it.
+                # A thought part's text is a summary, not part of the reply.
                 if part.text:
                     thinking_parts.append(part.text)
                 thinking_blocks.append(_thought_part_to_dict(part))
@@ -248,8 +239,7 @@ class GoogleProvider:
                         id=call.id or "",
                         name=call.name or "",
                         arguments=dict(call.args or {}),
-                        # Gemini requires this back on the next turn; see
-                        # ToolCallRequest.provider_signature.
+                        # Required back on the next turn.
                         provider_signature=(
                             base64.b64encode(part.thought_signature).decode("ascii")
                             if part.thought_signature
@@ -265,7 +255,7 @@ class GoogleProvider:
             text="".join(text_parts),
             tool_calls=tuple(tool_calls),
             usage=_usage(usage),
-            stop_reason=str(finish_reason) if finish_reason is not None else "unknown",
+            stop_reason=finish_reason.name if finish_reason is not None else "unknown",
             thinking_text="\n".join(thinking_parts),
             thinking_blocks=tuple(thinking_blocks),
         )

@@ -1,10 +1,4 @@
-"""Regression: the agent must not be able to launder its own guess into evidence.
-
-The first real run of runectl (20260908-033407-cfa0ad) printed a guessed flag
-from inside its own script, and the judge accepted it because the string did
-appear "verbatim in tool output". A wrong flag scores worse than no flag, so
-this is the failure the judge exists to prevent.
-"""
+"""The agent must not be able to turn its own printed guess into evidence."""
 
 from __future__ import annotations
 
@@ -28,7 +22,7 @@ def test_echoing_your_own_guess_is_not_evidence() -> None:
 
 
 def test_a_genuine_derivation_is_still_accepted() -> None:
-    """The flag comes out of the computation, not out of the command text."""
+    """The flag comes out of the computation, not the command text."""
     observation = ToolObservation(
         seq=40,
         stdout=f"decoded message: {FLAG}\n",
@@ -43,7 +37,6 @@ def test_a_genuine_derivation_is_still_accepted() -> None:
 
 
 def test_an_earlier_real_finding_survives_a_later_echo() -> None:
-    """Skipping self-authored observations must not discard genuine ones."""
     history = [
         ToolObservation(seq=40, stdout=f"decoded: {FLAG}", stderr="", command='{"c": "solve.py"}'),
         ToolObservation(seq=53, stdout=FLAG, stderr="", command=f'{{"c": "echo {FLAG}"}}'),
@@ -67,9 +60,7 @@ def test_empty_flag_is_rejected() -> None:
 
 
 def test_fstring_brace_escaping_does_not_evade_the_check() -> None:
-    """The real run printed its guess via an f-string, so the command contained
-    doubled braces and the literal flag never appeared in it. Matching on the
-    flag's payload is what closes that hole."""
+    """An f-string doubles the braces in the command, so matching uses the payload."""
     observation = ToolObservation(
         seq=53,
         stdout=f"Possible flags:\n1. {FLAG}\n",
@@ -84,7 +75,7 @@ def test_fstring_brace_escaping_does_not_evade_the_check() -> None:
 
 
 def test_a_short_core_is_not_treated_as_authorship() -> None:
-    """`flag{a}` has a payload too generic to prove the agent wrote it."""
+    """`flag{a}` is too generic to prove the agent wrote it."""
     observation = ToolObservation(
         seq=10, stdout="flag{a}", stderr="", command='{"command": "cat /ctf/a.txt"}'
     )

@@ -1,16 +1,6 @@
-"""Lazy, ordered trace reader (D3).
+"""Lazy, ordered trace reader that resolves spilled artifact references.
 
-Reads ``trace.jsonl`` line by line, resolving any spilled artifact references
-back to their content and validating each line to its typed payload model. If a
-line fails to parse (a SIGKILL can leave the final line truncated), the reader
-stops there and yields everything before it — a valid prefix, never a raised
-exception about the tail.
-
-That stop-on-bad-line rule is deliberately narrow, and used to be far too wide:
-until 2026-09-13 the reader did not resolve artifacts at all (it held an
-``artifacts_dir`` it never read), so the first tool output over the spill
-threshold failed validation and was mistaken for a torn tail. Everything after
-it was dropped without a word.
+Reading stops at the first unparseable line (a killed run can truncate the last one).
 """
 
 from __future__ import annotations
@@ -32,26 +22,20 @@ class TraceReader:
     def __iter__(self) -> Iterator[Event]:
         if not self._path.exists():
             return
-        with self._path.open("r", encoding="utf-8") as fh:
-            for line in fh:
-                stripped = line.strip()
-                if not stripped:
-                    continue
+        # Decode per line inside the try: a torn write can split a multi-byte character.
+        with self._path.open("rb") as fh:
+            for raw in fh:
                 try:
+                    stripped = raw.decode("utf-8").strip()
+                    if not stripped:
+                        continue
                     event = Event.model_validate_json(stripped)
-                    # Restore any >8KB field the writer spilled to artifacts/
-                    # (D3) before validating. Without this the payload check
-                    # below raised on every spilled event — a string field
-                    # holding an artifact reference is not a string — and the
-                    # reader treated that as a torn tail and stopped, silently
-                    # truncating the run at its first large tool output. The
-                    # record is the product; losing the back half of it quietly
-                    # is the worst failure this file can have.
+                    # Restore spilled fields before validating; a reference dict would fail validation.
                     event = event.model_copy(
                         update={"data": resolve_artifact_refs(event.data, self._artifacts_dir)}
                     )
                     event.payload()  # validate data against its registered model too
-                except (ValidationError, ValueError):
+                except (ValidationError, ValueError, UnicodeDecodeError):
                     return
                 yield event
 

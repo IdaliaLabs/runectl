@@ -1,4 +1,4 @@
-"""History compaction (D12): it triggers, and it never orphans a tool result."""
+"""History compaction triggers, keeps the challenge message and replays no earlier turn verbatim."""
 
 from __future__ import annotations
 
@@ -12,23 +12,22 @@ def _summarize(messages: list[Message]) -> str:
 
 def test_below_the_budget_is_a_no_op() -> None:
     history = [Message(role="user", content=f"m{i}") for i in range(5)]
-    assert compact_history(history, max_messages=10, summarize=_summarize) == history
+    assert compact_history(history, max_chars=1_000, summarize=_summarize) == history
 
 
-def test_compaction_replaces_the_older_portion_with_one_summary() -> None:
+def test_compaction_folds_everything_after_the_pinned_head_into_one_summary() -> None:
     history = [Message(role="user", content=f"m{i}") for i in range(20)]
-    compacted = compact_history(history, max_messages=5, summarize=_summarize)
+    compacted = compact_history(history, max_chars=50, summarize=_summarize)
 
-    # The summary counts against the budget, so 5 means 1 summary + 4 retained.
-    assert len(compacted) == 5
-    assert compacted[0].role == "user"
-    assert "summary of 16 messages" in compacted[0].content
-    assert compacted[1:] == history[-4:]
+    # Simple compaction: the pinned head plus a single summary of the rest.
+    assert len(compacted) == 2
+    assert compacted[0] == history[0]  # the challenge message is kept verbatim
+    assert "summary of 19 messages" in compacted[1].content
+    assert compacted[1].content.startswith("[compacted summary of 19 earlier messages]")
 
 
-def test_split_never_orphans_a_tool_result() -> None:
-    """A retained `tool` message whose assistant turn was compacted away is an
-    orphan every provider rejects — the boundary must walk past it."""
+def test_no_verbatim_turn_survives_the_boundary() -> None:
+    """A tool result is never orphaned and no thinking block is sent against an edited prefix."""
     history = [
         Message(role="user", content="start"),
         Message(role="user", content="filler"),
@@ -36,28 +35,86 @@ def test_split_never_orphans_a_tool_result() -> None:
             role="assistant",
             content="",
             tool_calls=(ToolCallRequest(id="c1", name="run_command", arguments={}),),
+            thinking_blocks=({"type": "thinking", "thinking": "…"},),
         ),
         Message(role="tool", tool_call_id="c1", tool_name="run_command", content="output"),
         Message(role="user", content="next"),
     ]
-    # A naive tail of 2 would start on the orphaned tool result at index 3.
-    compacted = compact_history(history, max_messages=2, summarize=_summarize)
+    compacted = compact_history(history, max_chars=20, summarize=_summarize)
 
-    assert compacted[1].role != "tool"
     assert [m.role for m in compacted] == ["user", "user"]
-    assert compacted[-1].content == "next"
+    assert compacted[0] == history[0]
+    # No tool call, tool result, or thinking block is carried across.
+    assert all(not m.tool_calls and not m.thinking_blocks for m in compacted)
+    assert all(m.role != "tool" for m in compacted)
 
 
 def test_context_builder_compacts_without_a_utility_model() -> None:
-    """No llm_summarize wired (tests, replay) still compacts deterministically
-    rather than silently dropping the older context."""
-    builder = ContextBuilder(max_messages=4)
+    """Without a summarizer, compaction still extracts the older context."""
+    builder = ContextBuilder(max_chars=100)
     history = [Message(role="user", content=f"m{i}") for i in range(30)]
 
     compacted = builder.maybe_compact(history)
 
-    assert len(compacted) == 4
-    assert compacted[0].content.startswith("[compacted summary of 27 earlier messages]")
-    # Critically: a compacted history is not still over budget, so the next step
-    # does not summarize the summary.
+    assert len(compacted) == 2
+    assert compacted[0].content == "m0"  # the pinned head
+    assert compacted[1].content.startswith("[compacted summary of 29 earlier messages]")
+    # A compacted history does not compact again on the next step.
     assert builder.maybe_compact(compacted) == compacted
+
+
+def test_compaction_does_not_refire_every_step() -> None:
+    """Compaction must not re-fire on every step."""
+    builder = ContextBuilder(max_chars=2_000)
+    history = [Message(role="user", content=f"m{i} " * 50) for i in range(20)]
+    builder.llm_summarize = lambda _text: "short summary"
+
+    compacted = builder.maybe_compact(history)
+    assert len(compacted) == 2
+    calls = 0
+    # Two messages appended per step; count how many steps until it recompacts.
+    for step in range(10):
+        compacted = builder.maybe_compact(compacted)
+        if len(compacted) == 2 and compacted[1].content.startswith("[compacted summary"):
+            # already compact; simulate the loop appending a step's worth
+            pass
+        compacted.append(Message(role="assistant", content=f"a{step} " * 20))
+        compacted.append(Message(role="user", content=f"u{step}"))
+        # count an actual (re)compaction: history shrinks back to head+summary
+        before = len(compacted)
+        compacted = builder.maybe_compact(compacted)
+        if len(compacted) < before:
+            calls += 1
+    # Far fewer than one compaction per step.
+    assert calls <= 3
+
+
+def test_empty_utility_summary_falls_back_to_extractive() -> None:
+    """An empty summary falls back to extraction."""
+    builder = ContextBuilder(max_chars=100, llm_summarize=lambda _text: "")
+    history = [Message(role="user", content=f"m{i} error flag{{x{i}}}") for i in range(30)]
+
+    compacted = builder.maybe_compact(history)
+
+    assert len(compacted) == 2
+    assert compacted[0].content == "m0 error flag{x0}"  # pinned head
+    # The summary is the deterministic extraction, not an empty string.
+    assert len(compacted[1].content) > len("[compacted summary of 29 earlier messages]\n")
+
+
+def test_a_repeat_after_compaction_is_shown_again() -> None:
+    builder = ContextBuilder(max_chars=50)
+    text = "secret map " * 100
+    assert builder.render_tool_output(text, step=1) == text
+    assert "already seen" in builder.render_tool_output(text, step=2)
+
+    builder.maybe_compact([Message(role="user", content="x" * 40) for _ in range(5)])
+
+    assert builder.render_tool_output(text, step=3) == text
+
+
+def test_short_output_is_never_replaced_by_a_back_reference() -> None:
+    builder = ContextBuilder()
+    for step in (1, 2):
+        assert builder.render_tool_output("wrote solve.py", step=step) == "wrote solve.py"
+        assert builder.render_tool_output("", step=step) == ""

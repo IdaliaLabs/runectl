@@ -12,12 +12,5 @@
 
 `chal.toml` re-states the challenge's own description text (the "Sources"
 block from the original README) as `description`; `expected.json` carries the
-known-correct flag for scoring only — it is never read by any
-solver code path (D10's zero-answer-key rule applies to challenge data the
-same as to solver logic).
-
-Picked for the M4 skeleton gate ("one easy challenge is vendored
-now") because it is fully self-contained — the entire input is the challenge
-description text itself, no binary files, no live network service — so it
-exercises `runectl run --challenge` without needing anything beyond the arena
-image's Python stack.
+known-correct flag, read only when scoring. The input is the description itself: no files and no
+server.

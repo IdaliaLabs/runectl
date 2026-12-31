@@ -1,8 +1,4 @@
-"""Adapter error mapping: a real SDK auth/API error becomes a clean typed
-error (D5), never a raw traceback. This is the direct regression for the
-2026-09-09 incident where an invalid Anthropic key crashed a whole bench run
-with an unhandled `anthropic.AuthenticationError`.
-"""
+"""A real SDK auth or API error becomes a typed error, never a raw traceback."""
 
 from __future__ import annotations
 
@@ -59,15 +55,7 @@ def test_a_400_becomes_a_clean_provider_error() -> None:
 
 
 def test_a_billing_400_exits_6_not_5() -> None:
-    """Found live on 2026-09-12, and the reason exit codes are a feature.
-
-    A bench suite hit Anthropic's "credit balance is too low" 400 on all ten
-    challenges. Every run exited 5 — "provider failure after retries" — which
-    tells a caller the far side had a problem and a retry might help. Nothing
-    would have helped; the account was out of money. An agent driving runectl
-    (the point of D4's contract) would retry into a wall. Billing is a config
-    problem, so it gets config's exit code.
-    """
+    """An account out of credit is a config error (exit 6), not a retryable provider failure."""
     exc = anthropic.BadRequestError(
         "Your credit balance is too low to access the Anthropic API.",
         response=_response(400),
@@ -80,7 +68,6 @@ def test_a_billing_400_exits_6_not_5() -> None:
 
 
 def test_a_non_billing_400_still_exits_5() -> None:
-    """The split must not swallow ordinary malformed-request errors."""
     exc = anthropic.BadRequestError("messages: at least one message is required",
                                     response=_response(400), body=None)
     with pytest.raises(ProviderError) as caught:

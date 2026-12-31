@@ -1,8 +1,4 @@
-"""Arena image lifecycle (D2, D17): presence, provenance, and the remedy paths.
-
-All of it against a fake Docker client and a stubbed `subprocess.run` — no
-daemon, per this suite's rule.
-"""
+"""The sandbox image's state and setup, against a fake Docker client and a stubbed `subprocess.run`."""
 
 from __future__ import annotations
 
@@ -51,6 +47,9 @@ def test_fingerprint_tracks_the_dockerfile(context_dir: Path) -> None:
     first = arena_build.arena_fingerprint(context_dir)
     assert first == arena_build.arena_fingerprint(context_dir)
 
+    (context_dir / "Dockerfile").write_text("# why\nFROM kalilinux/kali-rolling:latest\n\n")
+    assert arena_build.arena_fingerprint(context_dir) == first
+
     (context_dir / "Dockerfile").write_text("FROM kalilinux/kali-rolling:latest\nRUN apt-get update\n")
     assert arena_build.arena_fingerprint(context_dir) != first
 
@@ -71,7 +70,6 @@ def test_image_built_from_this_dockerfile_is_current(context_dir: Path) -> None:
 
     assert status.present
     assert not status.stale
-    assert not status.provenance_unknown
 
 
 def test_image_built_from_a_different_dockerfile_is_stale(context_dir: Path) -> None:
@@ -90,7 +88,7 @@ def test_unlabelled_image_is_unknown_provenance_not_stale(context_dir: Path) -> 
     status = arena_build.inspect(context_dir=context_dir, client=client)
 
     assert status.present
-    assert status.provenance_unknown
+    assert status.built_fingerprint is None
     assert not status.stale
 
 
@@ -193,3 +191,20 @@ def test_build_pins_the_platform(context_dir: Path, monkeypatch: pytest.MonkeyPa
     argv = captured[0]
     assert "--platform" in argv
     assert argv[argv.index("--platform") + 1] == "linux/amd64"
+
+
+@pytest.mark.parametrize("published", [True, False])
+def test_setup_builds_only_when_nothing_is_published(
+    monkeypatch: pytest.MonkeyPatch, published: bool
+) -> None:
+    calls: list[list[str]] = []
+
+    def fake_run(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append(argv)
+        return subprocess.CompletedProcess(argv, 0 if published or argv[1] != "pull" else 1, "", "")
+
+    monkeypatch.setattr(arena_build.subprocess, "run", fake_run)
+    arena_build.setup()
+
+    assert calls[0][-1] == f"{arena_build.REGISTRY}:{arena_build.arena_fingerprint()}"
+    assert [c[1] for c in calls] == (["pull", "tag"] if published else ["pull", "build"])

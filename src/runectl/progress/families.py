@@ -1,15 +1,7 @@
-"""Tactic families (D8 mechanism 1): what *kind* of thing is this command?
+"""Tactic families: what kind of command is this?
 
-A family is the hypothesis class a command belongs to — `dirfuzz`, `decode`,
-`disasm`. Budgets (D8 mechanism 4) are counted per family, so this
-classification is what lets the loop say "you have tried four different
-directory fuzzers and learned nothing; try a different class of idea."
-
-Shared defaults live here and apply to every category equally (D14 — no
-earner-first tuning). A category's TOML `[tactic_families]` table is merged
-*over* these, so a category can add a family or sharpen one without losing the
-shared set. Web's old heuristics informed the shape of these defaults; they
-ship as defaults everyone gets, not as a special case for web.
+Budgets are counted per family. A category's TOML `[tactic_families]` table is merged over
+the shared defaults.
 """
 
 from __future__ import annotations
@@ -35,11 +27,7 @@ DEFAULT_FAMILIES: tuple[tuple[str, str], ...] = (
 
 
 def classify(command: str, *, overrides: dict[str, str] | None = None) -> str:
-    """Return the tactic family for a command.
-
-    Category overrides are checked first so a category can claim a command the
-    shared defaults would have classified more generically.
-    """
+    """Return the tactic family for a command; category overrides are checked first."""
     for name, pattern in list((overrides or {}).items()) + list(DEFAULT_FAMILIES):
         pattern_re = compiled(pattern)
         if pattern_re is not None and pattern_re.search(command):

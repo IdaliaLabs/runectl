@@ -1,5 +1,4 @@
-"""D7 tool dispatch: structured results, path-traversal rejection, empty-command
-rejection."""
+"""Tool dispatch: structured results, path-traversal and empty-command rejection."""
 
 from __future__ import annotations
 

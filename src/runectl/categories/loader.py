@@ -1,9 +1,4 @@
-"""Load category data from TOML at runtime (D9 — the loader is HANDOFF).
-
-Adding a category is a data file, never a code change. As of M7 (2026-09-08) all
-eight standard categories ship as data, at equal depth from day one (D14 — no
-earner-first order); `load_all()` asserts the full set is present.
-"""
+"""Load category data from TOML at runtime. Adding a category is a data file, not a code change."""
 
 from __future__ import annotations
 
@@ -15,7 +10,6 @@ from runectl.categories.schema import Category
 
 _CATEGORY_DIR = Path(__file__).resolve().parent
 
-# The full standard set (`docs/ARCHITECTURE.md` D14). All eight ship as data as of M7;
 # `load_all()` asserts this set is present.
 STANDARD_CATEGORIES = ("pwn", "web", "crypto", "forensics", "rev", "misc", "osint", "network")
 
@@ -50,12 +44,7 @@ def load(category: str) -> Category:
 
 
 def load_all() -> dict[str, Category]:
-    """Load every shipped category, asserting the full standard set is present (D14).
-
-    A missing standard category is a packaging error, not a silent partial load:
-    all eight ship together as of M7, so a build that dropped one should fail
-    loudly here rather than quietly offer seven.
-    """
+    """Load every shipped category; a missing standard one is a packaging error."""
     loaded = {name: load(name) for name in available_categories()}
     missing = [name for name in STANDARD_CATEGORIES if name not in loaded]
     if missing:

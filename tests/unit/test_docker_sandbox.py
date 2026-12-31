@@ -1,6 +1,4 @@
-"""Regression: constructing a DockerSandbox must never itself touch the Docker
-daemon — only start()/exec() may, and only ever raising SandboxError, never a
-raw SDK exception, so a caller's try/except around start() always catches it."""
+"""Constructing a DockerSandbox never touches the daemon; start() and exec() raise only SandboxError."""
 
 from __future__ import annotations
 
@@ -21,12 +19,7 @@ def test_construction_does_not_touch_daemon() -> None:
 
 
 def test_start_wraps_daemon_failure_as_sandbox_error() -> None:
-    """A dead daemon surfaces as SandboxError, never a raw SDK exception.
-
-    Uses an explicit failing client rather than relying on the developer's
-    machine having no daemon — this test silently started real containers once
-    a daemon and an arena image existed locally.
-    """
+    """Uses an explicit failing client, so no real container starts on a machine with a daemon."""
 
     class _DeadClient:
         images = SimpleNamespace(
@@ -39,7 +32,7 @@ def test_start_wraps_daemon_failure_as_sandbox_error() -> None:
 
 
 def test_root_arena_image_is_refused() -> None:
-    """Model-authored code must not run as root, even if a loaded image says so."""
+    """Root is refused even if a loaded image asks for it."""
     captured: dict[str, Any] = {}
 
     class _Container:
@@ -63,7 +56,6 @@ def test_root_arena_image_is_refused() -> None:
 
 
 def test_pids_limit_is_applied() -> None:
-    """A fork bomb in an agent-written exploit shouldn't threaten the host VM."""
     captured: dict[str, Any] = {}
 
     class _Container:
@@ -86,8 +78,6 @@ def test_pids_limit_is_applied() -> None:
 
 
 def test_container_is_named_after_the_run() -> None:
-    """A predictable name is what makes `docker exec -it runectl-<run_id> bash`
-    possible mid-run — the predecessor's take-over workflow."""
     sandbox = DockerSandbox(network="bridge", run_id="20260907-220636-9221b7")
 
     assert sandbox.container_name == "runectl-20260907-220636-9221b7"
@@ -98,8 +88,7 @@ def test_container_is_unnamed_without_a_run_id() -> None:
 
 
 def test_start_pins_the_platform_and_name(monkeypatch: pytest.MonkeyPatch) -> None:
-    """An arm64 arena cannot execute x86-64 challenge binaries, so the platform
-    is pinned on the container as well as on the image."""
+    """The platform is pinned on the container as well as the image."""
     captured: dict[str, Any] = {}
 
     class _Containers:

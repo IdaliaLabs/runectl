@@ -1,9 +1,6 @@
-"""Provider key resolution (D5).
+"""Provider key resolution: ``--api-key`` > env > OS keyring > ``keys.json`` (mode 0600).
 
-Precedence: ``--api-key`` > env > OS keyring > ``~/.config/runectl/keys.json``
-(mode 0600). Keys are never written to project/run config and never logged;
-the trace writer's redaction patterns (`trace/writer.py`) are the last line of
-defense if one leaks into an event anyway.
+Keys are never written to config or logged; trace redaction is the last line of defense.
 """
 
 from __future__ import annotations
@@ -24,7 +21,12 @@ _ENV_VAR: dict[str, str] = {
     "anthropic": "ANTHROPIC_API_KEY",
     "openai": "OPENAI_API_KEY",
     "google": "GOOGLE_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
 }
+# Providers that take a key; "local" needs none.
+KEY_PROVIDERS = tuple(_ENV_VAR)
+# Alternative env var names; Google's SDK also accepts GEMINI_API_KEY.
+_ENV_VAR_ALT: dict[str, tuple[str, ...]] = {"google": ("GEMINI_API_KEY",)}
 _KEYRING_SERVICE = "runectl"
 
 
@@ -37,12 +39,8 @@ def _read_keys_file() -> dict[str, str]:
 
 
 def _write_keys_file(keys: dict[str, str]) -> None:
-    """Create the key file 0600 atomically — never write-then-chmod.
-
-    `write_text()` creates the file with the process umask (commonly 0644) and
-    only narrows it afterwards, leaving a window in which another local user can
-    read the key. Opening with the mode up front closes that window; the explicit
-    chmod stays for the case where the file already existed with wider bits.
+    """Create the key file with mode 0600 at open, so it is never briefly readable by others.
+    The chmod covers a file that already existed with wider bits.
     """
     path = keys_file_path()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -63,7 +61,14 @@ def _try_keyring_get(provider: str) -> str | None:
 def resolve_key(provider: ProviderName, *, cli_flag: str | None = None) -> str:
     if cli_flag:
         return cli_flag
+    if provider == "local":
+        return "local"  # the SDK requires a non-empty string; the server ignores it
     env_value = os.environ.get(_ENV_VAR[provider])
+    if not env_value:
+        for alt in _ENV_VAR_ALT.get(provider, ()):
+            env_value = os.environ.get(alt)
+            if env_value:
+                break
     if env_value:
         return env_value
     keyring_value = _try_keyring_get(provider)

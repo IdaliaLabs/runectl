@@ -1,0 +1,24 @@
+name: A challenge it should have solved
+description: Report an unsolved challenge or a wrong flag
+labels: [solving]
+body:
+  - type: input
+    id: challenge
+    attributes:
+      label: Challenge
+      description: A public link and the category. Do not post challenges from a competition that is still running.
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model
+    validations:
+      required: true
+  - type: textarea
+    id: where
+    attributes:
+      label: Where it went wrong
+      description: The step in `runectl show RUN` where it lost the thread, or the wrong flag and why it was accepted.
+    validations:
+      required: true

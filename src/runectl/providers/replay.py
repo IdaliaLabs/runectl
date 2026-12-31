@@ -1,9 +1,6 @@
-"""Cassette recording/replay: byte-identical responses at zero spend (D5).
+"""Cassette recording and replay, with no network call on replay.
 
-``--record`` wraps a real provider in :class:`RecordingProvider`, which hashes
-each request and appends the request/response pair to ``cassette.jsonl``.
-``runectl replay`` then serves the same responses back from
-:class:`ReplayProvider`, keyed by the identical hash, with no network call.
+Request/response pairs are stored in ``cassette.jsonl`` keyed by a hash of the request.
 """
 
 from __future__ import annotations
@@ -16,6 +13,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict
 
+from runectl.errors import ProviderError
 from runectl.providers.base import Completion, Message, Provider
 from runectl.providers.registry import ThinkingLevel
 from runectl.tools.schema import ToolSchema
@@ -28,10 +26,8 @@ def request_hash(
     max_tokens: int,
     thinking: ThinkingLevel = "off",
 ) -> str:
-    # D20 — thinking is part of the request identity: a cassette recorded with
-    # thinking off must never be served to a replay that asks for thinking on,
-    # since that would silently claim to reproduce a run whose model was never
-    # actually asked to reason.
+    # Thinking is part of the request identity, so a recording made without it is never served to a
+    # request that asks for it.
     payload = {
         "system": system,
         "messages": [m.model_dump(mode="json") for m in messages],
@@ -51,7 +47,7 @@ class CassetteEntry(BaseModel):
 
 
 class RecordingProvider:
-    """Wraps a real provider; appends every request/response pair to the cassette."""
+    """Wraps a real provider and appends each request/response pair to the cassette."""
 
     def __init__(self, inner: Provider, cassette_path: Path) -> None:
         self._inner = inner
@@ -80,7 +76,7 @@ class RecordingProvider:
 
 
 class ReplayProvider:
-    """Serves recorded completions by request hash — byte-identical, zero spend."""
+    """Serves recorded completions by request hash."""
 
     def __init__(self, cassette_path: Path) -> None:
         self._by_hash: dict[str, list[Completion]] = {}
@@ -106,7 +102,15 @@ class ReplayProvider:
         key = request_hash(system, messages, tools, max_tokens, thinking)
         candidates = self._by_hash.get(key)
         if not candidates:
-            raise KeyError(f"ReplayProvider: no recorded response for request hash {key}")
-        index = min(self._cursor.get(key, 0), len(candidates) - 1)
-        self._cursor[key] = index + 1
-        return candidates[index]
+            # An unrecorded request means the replay has diverged.
+            raise ProviderError(
+                "replay diverged: no recorded response for this request. The loop "
+                "asked the model something different from the recorded run."
+            )
+        cursor = self._cursor.get(key, 0)
+        if cursor >= len(candidates):
+            raise ProviderError(
+                "replay diverged: more calls with this request than were recorded."
+            )
+        self._cursor[key] = cursor + 1
+        return candidates[cursor]

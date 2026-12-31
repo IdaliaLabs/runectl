@@ -1,12 +1,4 @@
-"""The five tools, defined once; wire formats are derived per provider (D7).
-
-Carried from the predecessor tool's proven minimal surface:
-``run_command`` is the workhorse, ``run_gdb`` is batch-only so it can never
-hang the loop, ``write_file`` + ``run_command`` is the
-exploit-script pattern, ``search_flag`` and ``submit_flag`` close the loop. A
-sixth tool is added only if a category demonstrably can't be served by shell
-(D7) — argued in `docs/ARCHITECTURE.md` first, not added quietly here.
-"""
+"""The tools, defined once; each provider wire format is derived from them."""
 
 from __future__ import annotations
 
@@ -35,7 +27,10 @@ TOOLS: tuple[ToolSchema, ...] = (
                 "reasoning": {"type": "string", "description": "Why you're running this"},
                 "long_running": {
                     "type": "boolean",
-                    "description": "True for slow tools (sqlmap/hashcat/gobuster/ffuf); raises the timeout",
+                    "description": (
+                        "True for slow work (hashcat, sqlmap, factoring, angr, brute force): "
+                        "raises the time limit from 30 seconds to 10 minutes"
+                    ),
                 },
             },
             "required": ["command"],
@@ -74,6 +69,29 @@ TOOLS: tuple[ToolSchema, ...] = (
                 "reasoning": {"type": "string", "description": "What this file does and why"},
             },
             "required": ["filename", "content"],
+        },
+    ),
+    ToolSchema(
+        name="view_image",
+        description=(
+            "Look at a picture file in /ctf/. Use it when the answer may be visible rather than "
+            "in the bytes: screenshots, photos, QR codes, spectrograms, extracted stego layers, "
+            "rendered pages or plots. Large images are downscaled, so pass region to read small "
+            "details at full resolution."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Image path relative to /ctf/, e.g. out/layer.png. No path traversal.",
+                },
+                "region": {
+                    "type": "string",
+                    "description": "Optional crop as x,y,w,h in pixels of the original image",
+                },
+            },
+            "required": ["path"],
         },
     ),
     ToolSchema(
@@ -120,8 +138,6 @@ TOOLS: tuple[ToolSchema, ...] = (
     ),
 )
 
-TOOLS_BY_NAME: dict[str, ToolSchema] = {tool.name: tool for tool in TOOLS}
-
 
 def to_openai(tools: Sequence[ToolSchema] = TOOLS) -> list[dict[str, Any]]:
     return [
@@ -132,6 +148,19 @@ def to_openai(tools: Sequence[ToolSchema] = TOOLS) -> list[dict[str, Any]]:
                 "description": tool.description,
                 "parameters": tool.parameters,
             },
+        }
+        for tool in tools
+    ]
+
+
+def to_openai_responses(tools: Sequence[ToolSchema] = TOOLS) -> list[dict[str, Any]]:
+    """Function tools for the Responses API, which are flat unlike Chat Completions'."""
+    return [
+        {
+            "type": "function",
+            "name": tool.name,
+            "description": tool.description,
+            "parameters": tool.parameters,
         }
         for tool in tools
     ]

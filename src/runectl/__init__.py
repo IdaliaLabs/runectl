@@ -1,3 +1,5 @@
-"""runectl — an agentic CTF solver CLI (Idalia Labs)."""
+"""An AI agent that solves CTF challenges in a Docker sandbox and shows its evidence."""
 
-__version__ = "0.1.3"
+from importlib.metadata import version
+
+__version__ = version("runectl")

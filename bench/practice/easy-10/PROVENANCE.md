@@ -11,17 +11,7 @@
 `files/Flight.jpg` is the upstream image byte for byte. `chal.toml`'s
 `description` reproduces the prompt. The exploit write-up is **not** included.
 
-## Why this is scored outside the gate
+## Limits as evidence
 
-See `expected.json`'s `gate_note`. The answer is not derivable from the file:
-it depends on live social-media state (a Twitter post, a commenter's listed
-city) that has rotted and cannot be reproduced offline. Every osint challenge in
-the MIT source shares this property, so none could be a deterministic gate case.
-The category still ships as data and still runs; the bench simply does not gate
-on a challenge whose ground truth lives on the past internet.
-
-## Verified
-
-The flag is the upstream challenge's published solution (README), format-checked
-against `flag_format`. It is **not** independently reproducible offline, which is
-exactly why the case sits outside the gate.
+The answer is not in the file. It depends on a post and a commenter profile as they stood in 2020, so a
+solve cannot be reproduced offline.

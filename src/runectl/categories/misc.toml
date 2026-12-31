@@ -22,7 +22,7 @@ whitespace, unicode homoglyphs, and file comments (e.g. a ZIP comment) are all
 places a misc challenge hides content that a plain decode pass would miss.
 """
 
-required_tools = ["file", "xxd", "strings", "python3", "zbarimg"]
+required_tools = ["file", "xxd", "strings", "python3", "zbarimg", "tesseract-ocr", "sqlite3", "bc"]
 
 signal_low = ["not found", "no such file", "^$", "command not found"]
 signal_high = ["flag\\{", "FLAG\\{", "picoCTF\\{", "[A-Za-z0-9+/]{20,}={0,2}"]
@@ -38,7 +38,6 @@ identify = "^file |^xxd |^strings "
 [budgets]
 per_hypothesis = 2
 per_family = 4
-# D8: forced strategy shift after N no-progress steps or M consecutive errors.
-# Unmeasured starting values (D16) — `runectl bench` is what tunes them.
+# Forced strategy shift after N no-progress steps or M consecutive errors (unmeasured values).
 no_progress_shift = 3
 consecutive_error_shift = 3

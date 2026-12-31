@@ -1,18 +1,5 @@
-"""D11 end to end: a doubted find is a candidate, and a human closes it.
-
-The run stops at exit code 2 with the candidate in the trace rather than
-claiming a solve, `runectl flag list` shows what was held and why, and
-`runectl flag approve` finalizes it — recording that a person, not the judge,
-made that call. All at zero spend: StubSandbox + ScriptedProvider.
-
-What holds the candidate here is **re-derivation**: the cited command does not
-produce the flag a second time, so the sandbox cannot confirm it. This test has
-now outlived two other answers to "what holds a candidate" — corroboration until
-2026-09-08 (it held four *correct* flags on the first live bench) and the
-disconfirmation review until later the same day (nine live reviews: two wrong
-flags cleared, one correct flag held, nothing caught). Both were model or agent
-judgement. What is left is the thing neither could fool: the sandbox re-running
-the command (bench/results/README.md).
+"""A candidate that re-derivation cannot confirm is held with exit 2, listed by `flag list` and
+finalized by `flag approve`.
 """
 
 from __future__ import annotations
@@ -40,11 +27,7 @@ FLAG = "flag{h3ld_f0r_4ppr0v4l}"
 
 
 class _OnceSandbox(StubSandbox):
-    """Produces the flag the first time and never again.
-
-    A command whose output the sandbox cannot reproduce — a race, a fetch, a
-    one-shot side effect — is exactly the case re-derivation exists to hold.
-    """
+    """Produces the flag the first time only, like a command with a one-shot side effect."""
 
     def __init__(self) -> None:
         super().__init__(script={"cat /ctf/chal.txt": ok(FLAG)}, default=ok(""))
@@ -154,19 +137,19 @@ def test_a_doubted_flag_is_held_then_approved(runectl_home: Path) -> None:
 
     env = {**os.environ, "RUNECTL_HOME": str(runectl_home)}
     listed = subprocess.run(
-        [sys.executable, "-m", "runectl", "flag", "list", run_id],
+        [sys.executable, "-m", "runectl", "approve", run_id, "--list"],
         capture_output=True, text=True, env=env,
     )
     assert listed.returncode == 0, listed.stderr
     held = [json.loads(line) for line in listed.stdout.splitlines() if line.strip()]
     assert len(held) == 1
     assert held[0]["flag"] == FLAG
-    # The reason has to be actionable: it names the check that could not pass.
+    # The reason names the check that could not pass.
     assert "rederivation" in held[0]["held_because"]
     assert "did not produce the flag again" in held[0]["held_because"]
 
     approved = subprocess.run(
-        [sys.executable, "-m", "runectl", "flag", "approve", run_id],
+        [sys.executable, "-m", "runectl", "approve", run_id],
         capture_output=True, text=True, env=env,
     )
     assert approved.returncode == 0, approved.stderr
@@ -180,16 +163,16 @@ def test_a_doubted_flag_is_held_then_approved(runectl_home: Path) -> None:
     assert after.approved_at is not None
     assert after.finished_at == manifest.finished_at
 
-    # D3: approval appends to the trace, it does not rewrite the judge's decision.
+    # Approval appends to the trace; it does not rewrite the judge's decision.
     trace = (runectl_home / "runs" / run_id / "trace.jsonl").read_text().splitlines()
     decisions = [json.loads(line) for line in trace if '"flag.decision"' in line]
     assert [d["data"]["decision"] for d in decisions] == ["pending", "finalized"]
     assert [d["seq"] for d in decisions] == sorted(d["seq"] for d in decisions)
 
-    # Approving twice is not a way to invent a second solve.
+    # Approving twice does not create a second solve.
     again = subprocess.run(
-        [sys.executable, "-m", "runectl", "flag", "approve", run_id],
+        [sys.executable, "-m", "runectl", "approve", run_id],
         capture_output=True, text=True, env=env,
     )
-    assert again.returncode == 6
-    assert "no pending flag candidates" in again.stderr
+    assert (again.returncode, again.stdout.strip()) == (0, FLAG)
+    assert len((runectl_home / "runs" / run_id / "trace.jsonl").read_text().splitlines()) == len(trace)

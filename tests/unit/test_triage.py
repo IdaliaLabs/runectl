@@ -1,5 +1,4 @@
-"""D10: triage() never receives the challenge name/filenames/description, and
-the command set is identical across two runs differing only in those."""
+"""triage() never receives the challenge name, filenames or description."""
 
 from __future__ import annotations
 
@@ -34,7 +33,6 @@ def test_triage_runs_fixed_commands_against_sandbox() -> None:
 
 
 def test_every_category_has_a_challenge_blind_triage_set() -> None:
-    """All eight categories triage from the same base set, keyed only by name (D10)."""
     for name in STANDARD_CATEGORIES:
         commands = commands_for(load_category(name))
         assert commands[0] == "ls -la /ctf/"

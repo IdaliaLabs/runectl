@@ -1,74 +1,48 @@
 # Security
 
-`runectl` executes model-authored shell commands against CTF challenge material. Both are
-untrusted input. This file states the containment boundary, its limits, and the reporting
-process.
+`runectl` runs shell commands written by a language model against files written by strangers. This page says
+what contains them and what does not.
 
 ## Reporting a vulnerability
 
-Open a [private security advisory](https://github.com/IdaliaLabs/runectl/security/advisories/new)
-on this repository. Do not open a public issue for anything that would give an attacker a
-working attack before a fix exists.
+Use a [private advisory](https://github.com/IdaliaLabs/runectl/security/advisories/new) or write to
+hello@idalia.dev. Please do not open a public issue before there is a fix. This is a small project; expect a first
+answer within a few days.
 
-Email alternative: **hello@idalia.dev**, the address published at
-[`idalia.dev/.well-known/security.txt`](https://idalia.dev/.well-known/security.txt)
-(RFC 9116). It is not a dedicated security mailbox and reaches the same maintainer.
+In scope: escaping the sandbox, secrets reaching a trace or export, model-written code running outside the
+container, access to the local page from another site or machine. Out of scope: damage inside a container, and wrong
+flags.
 
-Acknowledgement target is a few days. This is a solo project; that is an intent, not an SLA.
+## The sandbox
 
-## Scope
+Every attempt runs in its own container, removed when the attempt ends.
 
-**In scope:** sandbox escape or containment bypass; secret leakage into traces or logs; any
-path that executes model-authored code outside the container; any path that lets challenge
-material reach the host filesystem.
-
-**Out of scope:** the agent writing a destructive command *inside* its own container (that
-is the container's purpose); the model producing a wrong flag (see
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) D15); the cost of authorized API calls.
-
-## Threat model
-
-**Purpose of the sandbox.** Containment for two things expected to misbehave: commands an
-LLM wrote, and files a CTF author wrote. A wrong command destroys a disposable container
-rather than a working tree, and a challenge binary executes somewhere other than the host
-filesystem.
-
-**Limits of the sandbox.** It is Docker. Docker is not a hardened boundary against an
-attacker with a kernel exploit. `runectl run` is not appropriate for material believed to be
-hostile — malware samples, untrusted binaries, challenges from an unvetted source. Those
-require a virtual machine between the container and the host.
-
-**Applied per run** (`src/runectl/sandbox/docker.py`):
-
-| Control | Detail |
+| Applied | |
 |---|---|
-| One container per run | Named for the run id, removed on stop; no state carries between runs |
-| Non-root, verified | `USER ctf` in the image; the run refuses to start if `id -u` returns 0. The check exists because `arena ensure --from-file/--from-registry` allows an arbitrary image to become the arena |
-| `no-new-privileges` | Set as a `security_opt` |
-| Unprivileged | `privileged=False`; no added capabilities, no device or socket mounts |
-| Resource caps | 2 GB memory, 2 CPUs, 512 pids |
-| Network off where possible | `crypto` and `misc` run `network=none`. `web`, `pwn`, `rev`, `forensics`, `osint` and `network` default to `bridge` (2026-09-09) for remote targets and live lookups. Set per category, overridable with `--network` |
-| No host mounts | Challenge files are copied in; the host filesystem is never bind-mounted |
+| User | non-root; the run stops if the image starts as root |
+| Privileges | all capabilities dropped, `no-new-privileges`, no devices or sockets |
+| Limits | 2 GB of memory, 2 CPUs, 512 processes |
+| Files | copied in; the host is never mounted |
+| Network | off for `crypto` and `misc` unless the challenge names a remote host; on for the rest. `--network none` forces it off |
+| Challenge servers | a separate container on a private network, with files the agent cannot read |
 
-**Not applied:** no seccomp or AppArmor profile beyond Docker's default; no user-namespace
-remapping; no egress filtering when the network is on — a `web` run can reach anything the
-host can reach. Any of these mattering means running the whole thing inside a VM.
+**It is Docker, not a virtual machine.** It does not hold against a kernel exploit, and there is no filter on
+outgoing traffic when the network is on: a container can reach whatever the host can, including the local network. Run
+malware and anything from an untrusted source inside a VM.
 
-## Secrets
+## Keys
 
-- **Key precedence:** `--api-key` > environment > OS keyring > `~/.config/runectl/keys.json`.
-  The keyring is the intended route (`runectl keys set`). The JSON fallback is created
-  `0600` atomically, never written wide and then narrowed.
-- **Keys never enter the sandbox.** The container receives `TERM` and nothing else. The
-  agent cannot read credentials that are not present.
-- **Traces are redacted on write.** Every event passes a redaction hook before reaching
-  disk, matching common provider key shapes. It is deliberately over-eager: a false positive
-  is free, a leaked key is not. It is a backstop that matches known patterns, not a
-  guarantee.
+Keys come from the command line, the environment, the system keyring or a file only the owner can read, in that
+order. They are never passed to a container. Strings that look like provider keys are removed from traces before they
+are written; that catches known formats only, and does not apply to `--record` cassettes.
 
-## Traces are not automatically safe to publish
+## The local page
 
-A trace records the challenge description, every command run, and every model response.
-That is its purpose, and it means a trace can contain challenge material that is not
-redistributable, plus any secret that appeared in command output without matching a
-redaction pattern. Review a trace before attaching it to a public issue.
+`runectl ui` listens on 127.0.0.1. Requests need a random token from the printed address, and unexpected
+`Host` and `Origin` headers are refused. Trace content is shown as text under a content security policy
+that allows no outside connections.
+
+## Sharing runs
+
+A trace or an export contains the challenge text, every command and all output. Paths on the host are removed from
+an export. Flags and anything a command printed are not.

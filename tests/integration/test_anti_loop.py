@@ -1,9 +1,4 @@
-"""D8/D16 end to end: an agent that repeats itself gets stopped, not billed.
-
-This is the failure the predecessor burned competitions on — the same fuzz,
-wider each time, forever. Scripted provider + stub sandbox, so it costs
-nothing to assert.
-"""
+"""An agent that repeats itself gets stopped, end to end, with a scripted provider and stub sandbox."""
 
 from __future__ import annotations
 
@@ -70,7 +65,7 @@ def test_repeats_are_not_counted_as_progress(tmp_path: Path) -> None:
 
     scored = [p for p in payloads if isinstance(p, ProgressScored)]
     assert scored
-    # The first 404 is new information; every identical one after it is not.
+    # Only the first 404 is new information.
     assert sum(1 for p in scored if p.delta > 0) <= 1
     assert outcome.progress_steps <= 1
 
@@ -84,7 +79,6 @@ def test_the_agent_is_told_to_change_approach(tmp_path: Path) -> None:
 
 
 def test_the_progress_ratio_reflects_the_waste(tmp_path: Path) -> None:
-    """D16: the metric is waste, not step count."""
     outcome, _ = _run(tmp_path)
 
     ratio = outcome.progress_steps / outcome.steps_used

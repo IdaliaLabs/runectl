@@ -1,4 +1,4 @@
-"""D13: only cli/ renders. Core code emits events and never prints."""
+"""Only cli/ renders; core code emits events and never prints."""
 
 from __future__ import annotations
 

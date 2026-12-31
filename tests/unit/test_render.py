@@ -7,7 +7,6 @@ from runectl.trace.events import RunFinished, ToolCall, ToolResultEvent
 
 
 def test_a_huge_command_is_clipped_to_one_line() -> None:
-    """An exploit script is thousands of chars; the live view is one row."""
     payload = ToolCall(
         step=3,
         tool="run_command",

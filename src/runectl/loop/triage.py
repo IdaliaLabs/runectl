@@ -1,11 +1,7 @@
-"""Deterministic pre-LLM triage (D10).
+"""Deterministic triage run before the first model call.
 
-``triage()`` takes only a sandbox and a category — never the challenge name,
-its filenames, or its description. That is the structural guarantee behind
-the honesty rule: a filename- or description-gated
-fast-path has nowhere to live, because triage cannot see any of that. A unit
-test asserts the command set is identical across two runs differing only in
-challenge name/files (see tests/unit/test_triage.py).
+``triage()`` sees only the sandbox and the category, never the challenge name, filenames or
+description, so no challenge-specific fast path can exist.
 """
 
 from __future__ import annotations
@@ -19,8 +15,7 @@ _BASE_COMMANDS: tuple[str, ...] = (
     "file /ctf/* 2>/dev/null",
 )
 
-# Fixed, category-parameterized additions — keyed only by category name, never
-# by anything about the specific challenge.
+# Keyed only by category name.
 _CATEGORY_COMMANDS: dict[str, tuple[str, ...]] = {
     "pwn": ("checksec --file=/ctf/* 2>/dev/null",),
     "rev": ("checksec --file=/ctf/* 2>/dev/null",),

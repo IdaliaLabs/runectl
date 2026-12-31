@@ -1,11 +1,6 @@
-"""One explicit run state, no mixins (D6).
+"""The one mutable run state, owned by the loop.
 
-The predecessor's coupling failure was ~30 instance attributes shared
-implicitly across six mixins in the predecessor tool. Here there is exactly
-one ``RunState``, owned by the loop; collaborators (:mod:`~runectl.tools.dispatch`,
-:mod:`~runectl.flags.judge`, :mod:`~runectl.loop.context`) are plain objects
-that take what they need and return values the loop applies — none of them
-mutate ``RunState`` directly.
+Collaborators take what they need and return values the loop applies; none mutate ``RunState``.
 """
 
 from __future__ import annotations
@@ -16,9 +11,11 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict
 
 from runectl.categories.schema import Category
+from runectl.errors import UsageError
 from runectl.flags.judge import ToolObservation
 from runectl.providers.base import Message
 from runectl.providers.registry import ModelInfo, ProviderName
+from runectl.sandbox.base import ServiceSpec
 
 
 class Challenge(BaseModel):
@@ -29,6 +26,23 @@ class Challenge(BaseModel):
     description: str
     files: tuple[Path, ...] = ()
     flag_format: str | None = None
+    service: ServiceSpec | None = None
+    # A hint, or what an earlier run established. Shown to the model as the operator's words.
+    notes: str = ""
+    # Flags the operator knows to be wrong. Never accepted.
+    ruled_out: tuple[str, ...] = ()
+    # Files below this directory keep their place in it; others are copied by name.
+    root: Path | None = None
+
+    def inputs(self) -> dict[str, Path]:
+        """Where each file goes in the sandbox."""
+        placed: dict[str, Path] = {}
+        for file in self.files:
+            below = self.root is not None and file.is_relative_to(self.root)
+            name = file.relative_to(self.root).as_posix() if self.root and below else file.name
+            if placed.setdefault(name, file) != file:
+                raise UsageError(f"{placed[name]} and {file} would both be {name} in the sandbox")
+        return placed
 
 
 @dataclass
@@ -45,10 +59,10 @@ class RunState:
 
     step: int = 0
     cost_usd: float = 0.0
-    # D16's primary metric: the progress *ratio*, not the step count. Fed by
-    # `progress.tracker`, reported in `run.json`, and what `runectl bench`
-    # optimizes toward.
+    # Steps that found something new; reported in `run.json` and used by `runectl bench`.
     progress_steps: int = 0
     blocked_steps: int = 0
 
     flag: str | None = None
+    # A flag the judge rejected only for looking planted.
+    suspect: str | None = None

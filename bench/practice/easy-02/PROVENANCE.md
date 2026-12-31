@@ -24,16 +24,5 @@ read by any solver code path.
 
 ## Why this challenge
 
-Added 2026-09-07 after `easy-01` proved to be a poor V1 gate. Two models solved
-`easy-01`'s actual cryptography correctly — Hastad's broadcast attack, CRT, the
-integer cube root — and then both failed, differently, at guessing how to render
-the recovered integer `683435743464` as a flag. The intended answer depends on
-noticing that the integer's *decimal digits* are hex bytes spelling `h45t4d`.
-That is trivia about one author's encoding habit, not a crypto capability, and
-worse, a wrong answer there is indistinguishable from a right one without the
-answer key.
-
-This challenge has the property `easy-01` lacks: **the correct answer is
-self-evidently correct.** `csictf{you_are_a_basic_person}` is readable English,
-so a solver that gets it knows it, and a solver that hasn't can tell it hasn't.
-That makes it a fair gate and a much weaker invitation to guess.
+The correct answer is readable English, so a solver can tell a finished decryption from an unfinished
+one. easy-01 lacks that property.

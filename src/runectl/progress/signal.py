@@ -1,12 +1,7 @@
-"""Signal scoring (D8 mechanism 3): was what came back worth having?
+"""Signal scoring: a numeric delta and a coarse band for one result.
 
-Produces a numeric delta plus a coarse band. The bands matter more than the
-number: `low` is the state the predecessor burned whole competitions in —
-another 404 body, another empty decode, another "not found" — and it is what
-the budgets in `budgets.py` count against.
-
-Shared defaults apply to every category (D14); a category's TOML adds its own
-`signal_low` / `signal_high` patterns on top rather than replacing them.
+The `low` band is what budgets count against. A category's TOML adds `signal_low` and
+`signal_high` patterns to the shared defaults.
 """
 
 from __future__ import annotations
@@ -17,8 +12,7 @@ from typing import Literal
 
 SignalBand = Literal["none", "low", "high"]
 
-# Patterns every category gets. Web's evidence shaped these; they are not
-# web-only (D8, D14).
+# Patterns every category gets.
 DEFAULT_LOW: tuple[str, ...] = (
     r"HTTP/\d(?:\.\d)? 40[034]",
     r"\bnot found\b",
@@ -37,8 +31,10 @@ DEFAULT_HIGH: tuple[str, ...] = (
     r"HTTP/\d(?:\.\d)? (?:200|301|302)",
 )
 
-# Deltas are relative weights, not currency. Tunable by bench (D16); the shape
-# is what matters — repeats and low-signal are penalised, discovery is not.
+# Low patterns only apply to short output; "not found" in a long listing says nothing.
+_LOW_PATTERN_MAX_CHARS = 1_500
+
+# Relative weights.
 DELTA_HIGH = 1.0
 DELTA_NEUTRAL = 0.25
 DELTA_LOW = -0.5
@@ -48,8 +44,7 @@ DELTA_ERROR = -0.25
 
 @lru_cache(maxsize=512)
 def compiled(pattern: str) -> re.Pattern[str] | None:
-    """Case-insensitive, cached, and ``None`` rather than a raise on a malformed
-    category regex — bad data in a category TOML must not take a run down."""
+    """Case-insensitive, cached; None for a malformed category regex so it cannot take a run down."""
     try:
         return re.compile(pattern, re.IGNORECASE)
     except re.error:
@@ -72,18 +67,14 @@ def score(
     low_patterns: tuple[str, ...] = (),
     high_patterns: tuple[str, ...] = (),
 ) -> tuple[float, SignalBand]:
-    """Return ``(delta, band)`` for one tool result.
-
-    A repeat fingerprint is never progress no matter how good it looks (D8
-    mechanism 2) — you already had that information.
-    """
+    """Return ``(delta, band)`` for one tool result. A repeated fingerprint is never progress."""
     if repeated:
         return DELTA_REPEAT, "none"
     if _matches_any(output, DEFAULT_HIGH + high_patterns):
         return DELTA_HIGH, "high"
     if not output.strip():
         return DELTA_LOW, "low"
-    if _matches_any(output, DEFAULT_LOW + low_patterns):
+    if len(output) <= _LOW_PATTERN_MAX_CHARS and _matches_any(output, DEFAULT_LOW + low_patterns):
         return DELTA_LOW, "low"
     if not ok:
         return DELTA_ERROR, "low"

@@ -1,21 +1,7 @@
-"""Arena image lifecycle: inspect / build / load / pull (D2, D17).
+"""The sandbox image: is it here, is it current, and how to get it.
 
-The arena image is the one piece of setup a user must do before any run, and
-until D17 the only remedy on a fresh machine was "run `runectl arena build`" —
-a 15-40 minute network build, with no way to hand runectl an image you already
-had. This module is the whole lifecycle instead:
-
-- :func:`inspect` answers "is it here, and is it current?" without raising for
-  the ordinary "not built yet" case.
-- :func:`build` builds from ``arena/Dockerfile`` and stamps the fingerprint of
-  the Dockerfile it built from onto the image as a label.
-- :func:`load_archive` loads a ``docker save`` tarball — the offline / "point at
-  the file" path, and how a prebuilt arena moves between machines.
-- :func:`pull_image` pulls a prebuilt image from a registry and tags it.
-
-Shelling out to the ``docker`` CLI for build/load/pull is deliberate: those are
-long, streaming operations whose progress output belongs on the user's terminal.
-The SDK is used only for cheap inspection.
+Pulling and building shell out to the `docker` CLI so that their progress reaches the
+terminal; the SDK is used for inspection only.
 """
 
 from __future__ import annotations
@@ -33,38 +19,26 @@ from runectl.config import SANDBOX_PLATFORM
 from runectl.errors import SandboxError
 from runectl.sandbox.docker import ARENA_IMAGE
 
-_ARENA_DIR = Path(__file__).resolve().parents[3] / "arena"
+_ARENA_DIR = Path(__file__).resolve().parents[1] / "arena"
 
-# Stamped onto the image at build time so a later run can tell whether the image
-# was built from the Dockerfile currently in the tree (D17 staleness check).
+# Published images are tagged with the fingerprint of the Dockerfile they were built from.
+REGISTRY = "ghcr.io/idalialabs/runectl-arena"
+
+# Put on the image at build time, to tell later which Dockerfile it came from.
 FINGERPRINT_LABEL = "dev.idalia.runectl.arena-fingerprint"
-
-# The upstream base the Dockerfile builds on. Named here only so error messages
-# and `arena ensure` can talk about it concretely.
-BASE_IMAGE = "kalilinux/kali-rolling:latest"
 
 _LOADED_IMAGE_RE = re.compile(r"Loaded image(?: ID)?:\s*(\S+)")
 
 
-def arena_fingerprint(context_dir: Path | None = None) -> str:
-    """A stable short hash of the arena build context.
-
-    Only the Dockerfile is hashed: it is the entire build context today, and
-    hashing it means "the recipe changed" is detectable without depending on
-    anything Docker records about layers.
-    """
-    dockerfile = (context_dir or _ARENA_DIR) / "Dockerfile"
-    try:
-        content = dockerfile.read_bytes()
-    except OSError as exc:
-        raise SandboxError(f"cannot read the arena Dockerfile at {dockerfile}: {exc}") from exc
-    return hashlib.sha256(content).hexdigest()[:16]
+def arena_fingerprint(context_dir: Path = _ARENA_DIR) -> str:
+    """A short hash of the Dockerfile's instructions; editing a comment does not change it."""
+    lines = (context_dir / "Dockerfile").read_text(encoding="utf-8").splitlines()
+    kept = [line.rstrip() for line in lines if line.strip() and not line.lstrip().startswith("#")]
+    return hashlib.sha256("\n".join(kept).encode()).hexdigest()[:16]
 
 
 @dataclass(frozen=True)
 class ArenaStatus:
-    """What we know about the arena image on this machine."""
-
     tag: str
     image_id: str | None
     built_fingerprint: str | None
@@ -78,166 +52,95 @@ class ArenaStatus:
 
     @property
     def stale(self) -> bool:
-        """Present, but built from a different Dockerfile than the one in the tree.
-
-        An image built before fingerprint stamping existed has no label; that is
-        reported as unknown provenance, not as stale, so an existing working
-        image doesn't start nagging after an update.
-        """
-        return self.present and self.built_fingerprint is not None and (
-            self.built_fingerprint != self.expected_fingerprint
-        )
-
-    @property
-    def provenance_unknown(self) -> bool:
-        return self.present and self.built_fingerprint is None
+        """Built from another Dockerfile. An image without the label was supplied by hand: not stale."""
+        return self.built_fingerprint not in (None, self.expected_fingerprint)
 
     @property
     def architecture_mismatch(self) -> bool:
-        """Built for a different CPU architecture than challenge binaries expect.
-
-        The common case is an image built on an arm64 host without the platform
-        pin: it runs fine, right up until the agent tries to execute an x86-64
-        challenge binary in it.
-        """
-        return (
-            self.present
-            and self.architecture is not None
-            and self.architecture != self.expected_architecture
-        )
-
-
-def _client(client: docker.DockerClient | None = None) -> docker.DockerClient:
-    try:
-        return client or docker.from_env()
-    except DockerException as exc:
-        raise SandboxError(
-            f"could not reach the Docker daemon: {exc}\n"
-            "Is Docker Desktop running? Start it and try again."
-        ) from exc
+        """An arm64 image starts, but cannot run the x86-64 binaries most challenges ship."""
+        return self.present and self.architecture not in (None, self.expected_architecture)
 
 
 def inspect(
-    *,
-    tag: str = ARENA_IMAGE,
-    context_dir: Path | None = None,
-    client: docker.DockerClient | None = None,
+    *, tag: str = ARENA_IMAGE, context_dir: Path = _ARENA_DIR, client: docker.DockerClient | None = None
 ) -> ArenaStatus:
-    """Report the arena image's presence and provenance.
-
-    "Not built yet" is a normal answer, not an error. Only an unreachable daemon
-    raises — the two failures are different problems with different fixes.
-    """
+    """The image's state. A missing image is an answer; only an unreachable daemon raises."""
     expected = arena_fingerprint(context_dir)
-    active = _client(client)
     try:
-        image = active.images.get(tag)
+        image = (client or docker.from_env()).images.get(tag)
     except ImageNotFound:
         return ArenaStatus(tag=tag, image_id=None, built_fingerprint=None, expected_fingerprint=expected)
     except (APIError, DockerException) as exc:
-        raise SandboxError(f"could not reach the Docker daemon: {exc}") from exc
-    labels = image.labels or {}
-    attrs = image.attrs or {}
-    architecture = attrs.get("Architecture")
+        raise SandboxError(f"could not reach Docker: {exc}\nIs it installed and running?") from exc
+    architecture = (image.attrs or {}).get("Architecture")
     return ArenaStatus(
         tag=tag,
         image_id=str(image.id),
-        built_fingerprint=labels.get(FINGERPRINT_LABEL),
+        built_fingerprint=(image.labels or {}).get(FINGERPRINT_LABEL),
         expected_fingerprint=expected,
         architecture=str(architecture) if architecture else None,
     )
 
 
-def build(*, tag: str = ARENA_IMAGE, context_dir: Path | None = None) -> int:
-    """Run `docker build`, streaming to the caller's terminal. Returns the exit code.
+def setup(*, tag: str = ARENA_IMAGE, build_only: bool = False) -> None:
+    """Get the image that belongs to this version: the published one if there is one, else build it."""
+    reference = f"{REGISTRY}:{arena_fingerprint()}"
+    if not build_only and _docker("pull", "--platform", SANDBOX_PLATFORM, reference):
+        _tag(reference, tag)
+        return
+    if not build(tag=tag):
+        raise SandboxError("docker build failed; its output is above")
 
-    Stamps the build-context fingerprint onto the image so :func:`inspect` can
-    later tell whether the image matches the Dockerfile in the tree.
-    """
-    context = context_dir or _ARENA_DIR
-    fingerprint = arena_fingerprint(context_dir)
-    result = subprocess.run(
-        [
-            "docker", "build",
-            "-t", tag,
-            # Pinned, never inferred from the host: see config.SANDBOX_PLATFORM.
-            # An arm64 arena cannot execute the x86-64 binaries most pwn and rev
-            # challenges ship, and the failure looks like a broken challenge.
-            "--platform", SANDBOX_PLATFORM,
-            "--label", f"{FINGERPRINT_LABEL}={fingerprint}",
-            str(context),
-        ],
-        check=False,
+
+def build(*, tag: str = ARENA_IMAGE, context_dir: Path = _ARENA_DIR) -> bool:
+    return _docker(
+        "build", "-t", tag,
+        # Never the host's own: an arm64 image cannot run x86-64 challenge binaries.
+        "--platform", SANDBOX_PLATFORM,
+        "--label", f"{FINGERPRINT_LABEL}={arena_fingerprint(context_dir)}",
+        str(context_dir),
     )
-    return result.returncode
 
 
 def load_archive(archive: Path, *, tag: str = ARENA_IMAGE) -> None:
-    """Load a `docker save` tarball, tagging it as the arena image if needed.
-
-    This is the offline / air-gapped / "I already have it on a USB stick" path:
-    on a machine that has the image, `docker save runectl/arena:kali -o arena.tar`
-    produces exactly what this consumes.
-    """
+    """Load a `docker save` file and tag what it held as the sandbox image."""
     if not archive.exists():
         raise SandboxError(f"no such image archive: {archive}")
     result = subprocess.run(
-        ["docker", "load", "-i", str(archive)],
-        check=False,
-        capture_output=True,
-        text=True,
+        ["docker", "load", "-i", str(archive)], check=False, capture_output=True, text=True
     )
     if result.returncode != 0:
         raise SandboxError(f"docker load failed: {result.stderr.strip() or result.stdout.strip()}")
-
     loaded = _LOADED_IMAGE_RE.findall(result.stdout)
     if not loaded:
         raise SandboxError(f"docker load reported no images from {archive}")
-    if tag in loaded:
-        return
-    # The archive carried a different tag (or none). Point our tag at it rather
-    # than making the user work out the `docker tag` invocation themselves.
-    source = loaded[0]
-    retag = subprocess.run(["docker", "tag", source, tag], check=False, capture_output=True, text=True)
-    if retag.returncode != 0:
-        raise SandboxError(
-            f"loaded {source} from {archive}, but tagging it as {tag} failed: {retag.stderr.strip()}"
-        )
+    if tag not in loaded:
+        _tag(loaded[0], tag)
 
 
 def pull_image(reference: str, *, tag: str = ARENA_IMAGE) -> None:
-    """Pull a prebuilt image from a registry and tag it as the arena image."""
-    result = subprocess.run(["docker", "pull", reference], check=False)
-    if result.returncode != 0:
-        raise SandboxError(f"docker pull {reference} failed with exit code {result.returncode}")
-    if reference == tag:
-        return
-    retag = subprocess.run(["docker", "tag", reference, tag], check=False, capture_output=True, text=True)
-    if retag.returncode != 0:
-        raise SandboxError(f"pulled {reference}, but tagging it as {tag} failed: {retag.stderr.strip()}")
+    """Use an image of the operator's own choosing as the sandbox."""
+    if not _docker("pull", "--platform", SANDBOX_PLATFORM, reference):
+        raise SandboxError(f"docker pull {reference} failed; its output is above")
+    _tag(reference, tag)
 
 
-def status(*, tag: str = ARENA_IMAGE, client: docker.DockerClient | None = None) -> str | None:
-    """Return the image id if the arena image is built, else None.
+def _docker(*args: str) -> bool:
+    return subprocess.run(["docker", *args], check=False).returncode == 0
 
-    Kept as the thin presence check `DockerSandbox` and older callers use;
-    `inspect` is the richer answer.
-    """
-    return inspect(tag=tag, client=client).image_id
+
+def _tag(source: str, tag: str) -> None:
+    if source != tag and not _docker("tag", source, tag):
+        raise SandboxError(f"got {source}, but tagging it as {tag} failed")
 
 
 REMEDY_MESSAGE = (
-    "The arena sandbox image is not built yet, so there is nothing to run challenges in.\n"
-    "\n"
-    "Fix it with any one of these:\n"
-    "  runectl arena ensure                      interactive setup (recommended first time)\n"
-    "  runectl arena build                       build it here (~15-40 min, pulls Kali)\n"
-    "  runectl arena ensure --from-file PATH     load a `docker save` tarball you already have\n"
-    "  runectl arena ensure --from-registry REF  pull a prebuilt image and tag it\n"
+    "Challenges run inside it. Get it with:\n"
+    "  runectl arena setup                   download it, or build it if there is no published one\n"
+    "  runectl arena setup --from-file PATH  load a `docker save` file\n"
 )
 
 ARCH_WARNING = (
-    "warning: {tag} was built for {actual}, but challenge binaries are normally "
-    "{expected}. Most pwn and rev binaries will fail to execute in it. "
-    "Rebuild with `runectl arena build` to get a {expected} arena."
+    "warning: {tag} was built for {actual}, but challenge binaries are normally {expected}. "
+    "Most pwn and rev binaries will not run in it. Rebuild with `runectl arena setup --build`."
 )

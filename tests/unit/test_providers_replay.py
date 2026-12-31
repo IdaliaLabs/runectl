@@ -1,5 +1,4 @@
-"""D5 §3.5: --record produces a cassette; ReplayProvider serves it back
-byte-identically at zero spend."""
+"""--record produces a cassette and ReplayProvider serves it back at zero spend."""
 
 from __future__ import annotations
 
@@ -29,12 +28,7 @@ def test_record_then_replay_is_byte_identical(tmp_path: Path) -> None:
 
 
 def test_replay_reports_zero_spend(tmp_path: Path) -> None:
-    """`replay` makes no API calls, so its manifest must not claim a cost.
-
-    Regression: a replay re-billed the recorded usage through the ledger and
-    reported the original run's price, which made a zero-spend feature look
-    expensive in the run store.
-    """
+    """A replay must not re-bill the recorded usage."""
     from runectl.providers.cost import CostLedger
     from runectl.providers.registry import resolve as resolve_model
 

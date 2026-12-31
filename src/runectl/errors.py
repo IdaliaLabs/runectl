@@ -1,16 +1,7 @@
-"""Typed error hierarchy mapped to the D4 exit codes.
+"""Typed error hierarchy mapped to process exit codes.
 
-Exit codes:
-    0  flag found and finalized
-    2  flag candidate found, awaiting approval (not a failure — not an exception here)
-    3  run exhausted, no candidate (not a failure — not an exception here)
-    4  sandbox/infrastructure failure
-    5  provider failure after retries
-    6  usage/config error
-
-0/2/3 are outcomes carried on ``RunOutcome`` (see loop/state.py), not exceptions —
-they are expected shapes of a finished run. 4/5/6 are raised as exceptions because
-they mean the run could not proceed at all.
+Exit codes 0 (finalized), 2 (awaiting approval) and 3 (exhausted) are run outcomes, see
+loop/state.py; 4 (sandbox), 5 (provider) and 6 (usage/config) are raised as exceptions.
 """
 
 from __future__ import annotations

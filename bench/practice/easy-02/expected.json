@@ -1,5 +1,4 @@
 {
   "outcome": "solved",
-  "flag": "csictf{you_are_a_basic_person}",
-  "note": "For scoring only. Never referenced by solver code (REBUILD_NOTES.md req 15 / D10)."
+  "flag": "csictf{you_are_a_basic_person}"
 }
