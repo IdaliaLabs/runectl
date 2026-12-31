@@ -81,7 +81,10 @@ _SEQ_IN_TEXT = re.compile(r"\d+")
 # The checks whose failure can hold a candidate under `gated`. Everything else
 # a verdict carries — corroboration — is recorded for whoever reads it and
 # decides nothing (D11, amended 2026-09-08).
-_GATING_CHECKS = frozenset({"flag_format", "rederivation"})
+_GATING_CHECKS = frozenset({"flag_format", "rederivation", "not_assembled"})
+
+# JSON escapes and everything that is not a letter or digit.
+_JOINERS = re.compile(r"\\[nrt]|[\W_]+")
 
 
 def _payload_of(flag: str) -> str:
@@ -119,6 +122,16 @@ def _authored_in(flag: str, command: str) -> bool:
     if core == flag:
         return False
     return len(core) >= _MIN_CORE_LEN and core in command
+
+
+def _assembled_in(flag: str, command: str) -> bool:
+    """Did the agent type this payload in pieces, for the command to join?
+
+    ``'_'.join(['reads', 'like', 'words'])`` prints a value that is nowhere in the
+    command, so `_authored_in` misses it, and re-running it proves nothing.
+    """
+    core = _JOINERS.sub("", _payload_of(flag))
+    return len(core) >= _MIN_PAYLOAD_LEN and core in _JOINERS.sub("", command)
 
 
 @dataclass(frozen=True)
@@ -260,6 +273,21 @@ class FlagJudge:
         format_ok, format_detail = self._format_check(flag)
         checks.append(Check("flag_format", format_ok, format_detail))
 
+        # Held, not rejected: joining parts that were each found is a real way to
+        # finish a challenge, and guessing where the underscores go is not.
+        assembled = any(
+            _assembled_in(flag, obs.shell_command or obs.command)
+            for obs in history
+            if obs.seq <= source.seq
+        )
+        checks.append(
+            Check(
+                "not_assembled",
+                not assembled,
+                "the agent typed this value in pieces and joined them" if assembled else "",
+            )
+        )
+
         rederived = False
         rederivation = None
         if self._policy == "gated":
@@ -271,6 +299,7 @@ class FlagJudge:
             corroboration=corroboration,
             format_ok=format_ok,
             rederived=rederived,
+            assembled=assembled,
             checks=checks,
             rederivation=rederivation,
         )
@@ -485,6 +514,7 @@ class FlagJudge:
         corroboration: int,
         format_ok: bool,
         rederived: bool,
+        assembled: bool,
         checks: list[Check],
         rederivation: Rederivation | None = None,
     ) -> JudgeVerdict:
@@ -519,7 +549,7 @@ class FlagJudge:
                 rederivation=rederivation,
             )
 
-        if format_ok and rederived:
+        if format_ok and rederived and not assembled:
             return JudgeVerdict(
                 decision="finalized",
                 provenance_seq=source_seq,

@@ -48,6 +48,8 @@ minor versions — see [`docs/CLI.md`](docs/CLI.md)'s Stability note.
 - An offline category gets network access when the description names a remote target.
 - Three replies in a row with no tool call end the run at exit 3; a provider refusal ends it
   at exit 5.
+- A flag whose value the agent typed in pieces and joined is held for approval (exit 2)
+  instead of finalized (D15 amendment).
 - Default Anthropic utility model is `claude-haiku-5-5`.
 - Cassettes recorded before this release no longer replay: the prompt they were hashed against
   has changed.

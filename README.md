@@ -10,7 +10,7 @@
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](pyproject.toml)
 [![Status: v0.1.5 alpha](https://img.shields.io/badge/status-v0.1.5%20alpha-8B6FF5.svg)](CHANGELOG.md)
-[![Tests: 541](https://img.shields.io/badge/tests-541%20·%20no%20key%20needed-6EE7A8.svg)](CONTRIBUTING.md)
+[![Tests: 544](https://img.shields.io/badge/tests-544%20·%20no%20key%20needed-6EE7A8.svg)](CONTRIBUTING.md)
 [![Bench: 6-7/10](https://img.shields.io/badge/bench-6%E2%80%937%2F10%20across%20runs-E8C16B.svg)](bench/results/README.md)
 [![Models: 37](https://img.shields.io/badge/models-51%20across%203%20providers-4FA8E8.svg)](docs/CLI.md)
 

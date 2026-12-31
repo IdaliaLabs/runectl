@@ -915,6 +915,14 @@ no earlier command containing it, if there is one. The rule for what counts as e
 unchanged; a value seen only after being typed is still rejected. Before this, a run that had
 decoded the flag correctly was rejected for citing a later copy.
 
+**Amended 2026-12-31 — values joined from typed pieces are held.** A run decoded a flag's
+letters, guessed where the word breaks went, printed `'_'.join([...])` and had the result
+finalized: the joined string was in no command, and re-running the command printed it again.
+When a payload's letters and digits appear in order in a command at or before the cited
+output, the candidate is now held for approval (exit 2) under `gated`. It is not rejected,
+because joining parts that were each found is a real way to finish a challenge. Payloads
+under 8 letters and digits are not checked.
+
 ### D16 — Budgets measure step *waste*, not step count
 
 Locked. A run is not failing because it took many steps; it is failing because it took
