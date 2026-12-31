@@ -413,7 +413,8 @@ function drawPath() {
   view.path.append(h("h2", {}, "How this was solved"), h("ol", {class: "path"}, chosen.map(n =>
     h("li", {}, h("button", {type: "button", onclick: () => jump(n)},
       h("span", {class: "num"}, "Step " + n),
-      h("span", {}, view.reasons.get(n) || "Ran " + view.steps.get(n).tool.textContent))))));
+      h("span", {}, view.reasons.get(n) || "Ran " + (view.steps.get(n).cmd.textContent.split("\n")[0].slice(0, 90)
+        || view.steps.get(n).tool.textContent)))))));
 }
 
 function drawHead() {
