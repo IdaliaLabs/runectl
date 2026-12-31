@@ -375,10 +375,11 @@ class FlagJudge:
         if cited in by_seq:
             return by_seq[cited], ""
         if any(obs.seq == cited for obs in matches):
-            return None, (
-                f"the observation you cited (seq {cited}) contains the flag only because "
-                "your own command did — cite the observation that first produced it."
-            )
+            # The cited output came after the agent had typed the value, but an
+            # earlier one shows it with no command having contained it. That one is
+            # the evidence, so it is what gets judged and re-derived. Rejecting here
+            # threw away a correct flag over which copy was cited (2026-12-30).
+            return supported[0], ""
         return None, (
             f"the flag does not appear in the observation you cited (seq {cited}). "
             "Cite the seq of the tool result you actually read it in."

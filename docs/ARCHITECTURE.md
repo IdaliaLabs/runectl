@@ -798,7 +798,8 @@ step that asked for it. Compaction triggers on 200,000 characters of history ins
 messages, which fired on long runs of short messages and not on short runs of long ones.
 Replies may use 16,000 output tokens (was 4,096): in one exhausted run, 7 of 15 replies were
 cut off at the old limit. A cut-off reply never executes its partial tool call, and the model
-is told what happened.
+is told what happened. Output under 500 characters is no longer deduplicated: a back-reference
+in place of "wrote solve.py" made runs repeat work to find out whether it had happened.
 
 ### D13 — CLI-only, permanently: no server, no browser UI, ever — an in-terminal TUI is in bounds
 
@@ -903,6 +904,12 @@ than finalizing it.
 **Amended 2026-12-30 — re-derivation time.** The re-run gets twice as long as the original
 command took, with a floor of 60 seconds. A flat 60 held a correct flag from any slower
 solver.
+
+**Amended 2026-12-30 — which sighting is judged.** When the cited output came after the agent
+had typed the value into a command, the judge now uses the earliest output that shows it with
+no earlier command containing it, if there is one. The rule for what counts as evidence is
+unchanged; a value seen only after being typed is still rejected. Before this, a run that had
+decoded the flag correctly was rejected for citing a later copy.
 
 ### D16 — Budgets measure step *waste*, not step count
 

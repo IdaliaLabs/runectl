@@ -136,6 +136,27 @@ def test_a_slow_solver_is_rederived_with_the_time_it_needed() -> None:
     assert sandbox.timeouts == [400]
 
 
+def test_citing_a_retyped_copy_falls_back_to_the_first_clean_sighting() -> None:
+    """A correct flag was rejected because the model had since typed its value into
+    a check and cited that output instead of the solver's."""
+    flag = "flag{decoded_value}"
+    solver = ToolObservation(
+        seq=10, stdout=flag, stderr="", command="python3 solve.py", shell_command="python3 solve.py"
+    )
+    retyped = ToolObservation(
+        seq=20, stdout=flag, stderr="", command=f"echo {flag}", shell_command=f"echo {flag}"
+    )
+    sandbox = StubSandbox(script={"python3 solve.py": ok(flag)}, default=ok("not re-run"))
+    sandbox.start()
+    judge = FlagJudge(sandbox=sandbox)
+
+    verdict = judge.judge(flag=flag, history=[solver, retyped], fallback_seq=21, provenance="20")
+    assert (verdict.decision, verdict.provenance_seq) == ("finalized", 10)
+
+    alone = judge.judge(flag=flag, history=[retyped], fallback_seq=21, provenance="20")
+    assert alone.decision == "rejected"
+
+
 # --- budgets: the blocks that recorded runs show were wrong ---------------------
 
 

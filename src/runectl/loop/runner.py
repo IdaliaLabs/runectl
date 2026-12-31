@@ -107,7 +107,7 @@ def _combined_output(result: object) -> str:
     parts = [p for p in (stdout, stderr) if p]
     if exit_code not in (None, 0):
         parts.append(f"[exit code {exit_code}]")
-    return "\n".join(parts)
+    return "\n".join(parts) or "(no output, exit code 0)"
 
 
 Outcome = Literal["solved", "candidate", "exhausted", "error"]

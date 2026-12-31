@@ -26,6 +26,11 @@ _SALIENT_PATTERN = re.compile(
     r"[A-Za-z0-9+/]{20,}={0,2}"
 )
 
+# Shorter output is always shown again. The back-reference is as long as the text it
+# replaces, and "identical to output already seen" in place of "wrote solve.py" or an
+# empty result sent recorded runs off to find out whether the command had worked.
+_DEDUPE_MIN_CHARS = 500
+
 BASE_RULES = """\
 You are a CTF solving agent working inside a sandbox at /ctf/. The challenge is a
 sanctioned puzzle: the files and any host it names are yours to attack, nothing
@@ -36,7 +41,9 @@ Never guess a flag: only submit_flag a value you observed verbatim in a tool's
 output, and say how you found it. If the flag is a value you compute inside a
 wrapper the challenge states, printing the computed value alone is enough —
 never echo the assembled flag back through a command. Submit exactly what the
-output says: do not add separators, fix spelling or change case.
+output says: do not add separators, fix spelling or change case. Once your solver
+has printed a value that fits, submit it; retyping it into more checks only
+weakens the evidence.
 
 Do not ask for approval; act on the best next step yourself. Before each call,
 state in a sentence what you expect it to show. If two actions in a row on the
@@ -100,6 +107,8 @@ class ContextBuilder:
     _seen_digests: dict[str, int] = field(default_factory=dict)
 
     def render_tool_output(self, text: str, *, step: int) -> str:
+        if len(text) < _DEDUPE_MIN_CHARS:
+            return text
         digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
         seen_at = self._seen_digests.get(digest)
         if seen_at is not None:

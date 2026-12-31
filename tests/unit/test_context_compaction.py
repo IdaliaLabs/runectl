@@ -115,9 +115,17 @@ def test_a_repeat_after_compaction_is_shown_again() -> None:
     """The output a digest points at is gone once history is folded, so telling the
     model it "already saw" it would point at nothing."""
     builder = ContextBuilder(max_chars=50)
-    assert builder.render_tool_output("secret map", step=1) == "secret map"
-    assert "already seen" in builder.render_tool_output("secret map", step=2)
+    text = "secret map " * 100
+    assert builder.render_tool_output(text, step=1) == text
+    assert "already seen" in builder.render_tool_output(text, step=2)
 
     builder.maybe_compact([Message(role="user", content="x" * 40) for _ in range(5)])
 
-    assert builder.render_tool_output("secret map", step=3) == "secret map"
+    assert builder.render_tool_output(text, step=3) == text
+
+
+def test_short_output_is_never_replaced_by_a_back_reference() -> None:
+    builder = ContextBuilder()
+    for step in (1, 2):
+        assert builder.render_tool_output("wrote solve.py", step=step) == "wrote solve.py"
+        assert builder.render_tool_output("", step=step) == ""

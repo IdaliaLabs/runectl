@@ -61,6 +61,8 @@ minor versions — see [`docs/CLI.md`](docs/CLI.md)'s Stability note.
 - A command that left a process in the background lost all its output.
 - A command stopped by its time limit looked like a crash; the result now says it was stopped.
 - A tool call cut off at the output limit could run half-written.
+- A correct flag was rejected when the model cited a later, retyped copy of it instead of the
+  output that first showed it.
 - Re-derivation allowed a flat 60 seconds, so the flag from a slower solver was held.
 - **`runectl arena build` could not produce an image.** The pwndbg step failed against
   current upstream because its setup script must run from inside the checkout.
