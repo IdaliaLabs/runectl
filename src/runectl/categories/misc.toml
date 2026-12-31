@@ -22,7 +22,7 @@ whitespace, unicode homoglyphs, and file comments (e.g. a ZIP comment) are all
 places a misc challenge hides content that a plain decode pass would miss.
 """
 
-required_tools = ["file", "xxd", "strings", "python3", "zbarimg"]
+required_tools = ["file", "xxd", "strings", "python3", "zbarimg", "tesseract-ocr", "sqlite3", "bc"]
 
 signal_low = ["not found", "no such file", "^$", "command not found"]
 signal_high = ["flag\\{", "FLAG\\{", "picoCTF\\{", "[A-Za-z0-9+/]{20,}={0,2}"]

@@ -22,12 +22,16 @@ ciphertexts to cancel the key. For XOR ciphers, a single-byte key is a
 256-value brute force scored by printable/English-ish output; a repeating-key
 XOR is a classic Vigenere-style frequency analysis problem.
 
+Do not write a factoring routine by hand. `gp -q` has `factorint(n)` and lattice
+reduction (`qflll`); `ecm` finds medium-sized factors of a modulus too large to
+factor outright. Give either one long_running.
+
 Write the shortest possible solver script (pycryptodome/gmpy2 are usually
 enough) rather than reaching for a heavier tool first — most crypto challenges
 resolve to under twenty lines of Python once the primitive is identified.
 """
 
-required_tools = ["python3"]
+required_tools = ["python3", "pycryptodome", "gmpy2", "sympy", "z3-solver", "pari-gp", "gmp-ecm", "openssl", "hashcat", "john", "rockyou"]
 
 signal_low = ["not found", "no such file", "^$", "traceback"]
 signal_high = ["flag\\{", "FLAG\\{", "csictf\\{", "picoCTF\\{"]

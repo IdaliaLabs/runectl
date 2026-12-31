@@ -26,6 +26,7 @@ from runectl.cli import (
     run_cmd,
     runs_cmd,
     trace_cmd,
+    writeup_cmd,
 )
 from runectl.config import DEFAULT_MAX_COST_USD
 from runectl.loop.context import ContextBuilder
@@ -63,6 +64,7 @@ def _root(
 
 
 app.command("run")(run_cmd.run_command)
+app.command("writeup")(writeup_cmd.writeup_command)
 app.add_typer(keys_cmd.app, name="keys")
 app.add_typer(arena_cmd.app, name="arena")
 app.add_typer(trace_cmd.app, name="trace")

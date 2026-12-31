@@ -36,3 +36,8 @@ async def replay_check(run_id: str) -> tuple[int, str]:
     the result matches, which is the thing that would catch a regression.
     """
     return await run_once(["replay", run_id, "--check"])
+
+
+async def writeup(run_id: str) -> tuple[int, str]:
+    """Runs `runectl writeup <run_id> -o writeup-<run_id>.md` in the current directory."""
+    return await run_once(["writeup", run_id, "-o", f"writeup-{run_id}.md"])

@@ -31,7 +31,7 @@ is not progress; re-triaging a *newly extracted* file is. Follow decoded content
 to its next concrete step instead of re-scanning the original.
 """
 
-required_tools = ["file", "exiftool", "binwalk", "foremost", "steghide", "zsteg", "sleuthkit", "volatility3", "fcrackzip", "pdftotext", "sox", "python3"]
+required_tools = ["file", "exiftool", "binwalk", "foremost", "steghide", "stegseek", "zsteg", "pngcheck", "qpdf", "tesseract-ocr", "rockyou", "sleuthkit", "volatility3", "fcrackzip", "pdftotext", "sox", "python3"]
 
 signal_low = ['not found', 'No such file', '^$', 'Nothing to extract', 'no data']
 signal_high = ['flag\{', 'FLAG\{', 'picoCTF\{', 'csictf\{', '[A-Za-z0-9+/]{20,}={0,2}']

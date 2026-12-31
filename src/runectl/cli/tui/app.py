@@ -38,7 +38,7 @@ from textual.worker import get_current_worker
 from runectl import __version__
 from runectl.cli.flag_cmd import pending_candidates
 from runectl.cli.tui import data as tui_data
-from runectl.cli.tui.actions import approve_flag, rebuild_index, replay_check
+from runectl.cli.tui.actions import approve_flag, rebuild_index, replay_check, writeup
 from runectl.cli.tui.arena_screen import ArenaScreen
 from runectl.cli.tui.bench_screen import BenchScreen
 from runectl.cli.tui.commands import RunectlCommands
@@ -209,6 +209,7 @@ class RunectlTUI(App[None]):
         Binding("X", "kill_run", "Kill", show=False),
         Binding("i", "rebuild_index", "Reindex", show=False),
         Binding("R", "replay_check", "Replay-check", show=False),
+        Binding("w", "writeup", "Writeup", show=False),
         Binding("1", "show_tab('tab-timeline')", "Timeline", show=False),
         Binding("2", "show_tab('tab-thinking')", "Thinking", show=False),
         Binding("3", "show_tab('tab-flags')", "Flags", show=False),
@@ -513,6 +514,20 @@ class RunectlTUI(App[None]):
         exit_code, output = await replay_check(run_id)
         self.notify(
             output.strip()[:200] or ("replay matched" if exit_code == 0 else "replay differed"),
+            severity="information" if exit_code == 0 else "error",
+        )
+
+    def action_writeup(self) -> None:
+        run_id = self._selected_run_id
+        if run_id is None:
+            self.notify("select a run first", severity="warning")
+            return
+        self.run_worker(self._writeup(run_id), exclusive=False)
+
+    async def _writeup(self, run_id: str) -> None:
+        exit_code, output = await writeup(run_id)
+        self.notify(
+            f"saved {output.strip()}" if exit_code == 0 else output.strip()[:200],
             severity="information" if exit_code == 0 else "error",
         )
 

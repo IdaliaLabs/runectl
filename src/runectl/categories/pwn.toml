@@ -30,7 +30,7 @@ A repeated identical crash with no new register/leak information is not
 progress. A new leaked address, a found offset, or a controlled RIP is.
 """
 
-required_tools = ["file", "checksec", "gdb", "radare2", "rizin", "pwntools", "ROPgadget", "one_gadget", "python3"]
+required_tools = ["file", "checksec", "gdb", "radare2", "rizin", "rz-ghidra", "pwntools", "ROPgadget", "one_gadget", "patchelf", "socat", "python3"]
 
 signal_low = ['command not found', 'No such file', '^$', 'Illegal instruction']
 signal_high = ['flag\{', 'FLAG\{', 'uid=', '/bin/sh', 'pop rdi']

@@ -34,6 +34,7 @@ _TUI_ROUTE: dict[str, str] = {
     "runs": "action_refresh_runs",
     "index": "action_rebuild_index",
     "replay": "action_replay_check",
+    "writeup": "action_writeup",
     # `tui` is the TUI; it does not need a route to itself.
     "tui": "",
 }

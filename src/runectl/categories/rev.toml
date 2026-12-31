@@ -12,8 +12,9 @@ look. Exhaust the cheap wins before reaching for symbolic execution.
    shows the syscall shape (does it read a file, open /dev/, check ptrace?).
 3. If it is UPX-packed (`file`/`strings` will say), `upx -d` and re-triage from
    step 1 on the unpacked binary rather than fighting the packed one.
-4. Read the check statically in rizin/radare2: disassemble main and the function
-   that decides correct-vs-wrong. Most challenges are one of a few shapes — a
+4. Read the check statically. `rizin -q -e scr.color=0 -c 'aaa; pdg @ main' FILE` decompiles to
+   C, which is shorter and easier to follow than disassembly; do the same for the
+   function that decides correct-vs-wrong. Most challenges are one of a few shapes — a
    direct comparison, an XOR/rotate of the input against a constant, a custom
    hash, or a byte-by-byte arithmetic constraint.
 5. Match the shape to the tool. A constant transform means write the inverse and
@@ -26,7 +27,7 @@ not progress. A recovered constraint, a decoded constant, or a satisfying model
 is. Prefer reading the check to brute-forcing inputs against it.
 """
 
-required_tools = ["file", "checksec", "rizin", "radare2", "ltrace", "strace", "upx", "angr", "z3-solver", "python3"]
+required_tools = ["file", "checksec", "rizin", "rz-ghidra", "radare2", "ltrace", "strace", "upx", "angr", "z3-solver", "python3"]
 
 signal_low = ['command not found', 'No such file', '^$', 'wrong', 'incorrect']
 signal_high = ['flag\{', 'FLAG\{', 'picoCTF\{', 'strcmp', '\bcorrect\b']

@@ -22,6 +22,7 @@ _HELP_TEXT = """\
   c  config defaults      m  model registry        b  bench suite
   x  attach to container  X  kill a run started here
   i  rebuild index        R  replay-check the selected run (no spend)
+  w  save a Markdown writeup of the selected run in the current directory
   1-4  Timeline, Thinking, Flags, Raw          ctrl+p  command palette
 
 [b]Filter[/b]

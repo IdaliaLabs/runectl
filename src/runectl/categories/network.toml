@@ -29,7 +29,7 @@ credential, an exported object, or a decoded exfil channel is. Let the protocol
 hierarchy, not guesswork, pick the next filter.
 """
 
-required_tools = ["tshark", "capinfos", "nmap", "aircrack-ng", "binwalk", "foremost"]
+required_tools = ["tshark", "capinfos", "nmap", "aircrack-ng", "rockyou", "binwalk", "foremost"]
 
 signal_low = ['not found', 'No such file', '^$', '0 packets', 'malformed']
 signal_high = ['flag\{', 'FLAG\{', 'USER ', 'PASS ', 'Authorization']

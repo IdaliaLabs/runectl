@@ -14,7 +14,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
         # base
         bash coreutils file xxd binutils curl wget git jq unzip unrar p7zip-full \
-        netcat-traditional ca-certificates \
+        netcat-traditional socat ca-certificates bc sqlite3 \
         # build toolchain — Kali ships Python 3.14, and several pinned libs below
         # (unicorn via angr, gmpy2) have no cp314 wheel yet, so pip compiles them
         # from source. Carried from the predecessor's Dockerfile, which needed
@@ -23,30 +23,37 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         libgmp-dev libmpfr-dev libmpc-dev libssl-dev libffi-dev \
         # pwn / rev (rizin: modern radare2 fork; ltrace/strace: catch the easy
         # strcmp/syscall wins before reaching for angr; upx-ucl: unpack packed
-        # binaries — binary is `upx`)
-        gdb gdbserver radare2 rizin ltrace strace upx-ucl checksec binwalk foremost \
+        # binaries — binary is `upx`; rz-ghidra: the decompiler, `pdg` inside rizin;
+        # libc6-i386: 32-bit challenge binaries do not start without it; qemu-user:
+        # ARM/MIPS binaries; patchelf: run a binary against the libc it shipped with)
+        gdb gdbserver radare2 rizin rz-ghidra ltrace strace upx-ucl checksec binwalk foremost \
+        libc6-i386 qemu-user patchelf nasm ropper \
         python3 python3-pip python3-venv \
-        # crypto / misc
-        openssl hashid \
-        # web
-        sqlmap gobuster ffuf wfuzz whatweb \
+        # crypto / misc (pari-gp: `gp`, factorint and lattice reduction; gmp-ecm:
+        # `ecm`, medium factors of a large modulus)
+        openssl hashid pari-gp gmp-ecm \
+        # web (php/node: run and test the challenge's own source; dirb: small
+        # path wordlists in /usr/share/dirb/wordlists)
+        sqlmap gobuster ffuf wfuzz whatweb dirb php-cli nodejs \
         # forensics / stego (sleuthkit: disk-image mmls/fls/icat/tsk_recover;
         # poppler-utils: pdftotext/pdfdetach/pdfinfo; sox/ffmpeg: audio +
         # spectrograms; multimon-ng: DTMF/POCSAG decode)
-        exiftool steghide fcrackzip sleuthkit poppler-utils \
+        exiftool steghide stegseek fcrackzip sleuthkit poppler-utils pngcheck qpdf \
         sox ffmpeg multimon-ng \
-        # misc: QR/barcode decoding (misc.toml required_tools: zbarimg)
-        zbar-tools \
+        # misc: QR/barcode decoding (zbarimg) and text in images (tesseract)
+        zbar-tools tesseract-ocr tesseract-ocr-eng \
         # osint (whois; dnsutils provides dig/nslookup — mostly offline metadata,
         # but network=bridge by default so live lookups work when reachable)
         whois dnsutils \
         # network (capinfos ships in wireshark-common; nmap: live targets;
         # aircrack-ng: WEP/WPA capture cracking)
         tshark wireshark-common scapy nmap aircrack-ng \
-        # cracking
-        john hashcat \
+        # cracking (wordlists: rockyou. Every cracking tool here needs a list and
+        # the image had none until 2026-12-30)
+        john hashcat wordlists \
         # zsteg deps
         ruby ruby-dev build-essential \
+    && gunzip -f /usr/share/wordlists/rockyou.txt.gz \
     && rm -rf /var/lib/apt/lists/*
 
 # zsteg: PNG/BMP LSB stego. one_gadget: single-gadget RCE addresses for pwn ROP.
@@ -60,7 +67,13 @@ RUN python3 -m pip install --break-system-packages --no-cache-dir \
         angr \
         z3-solver \
         volatility3 \
-        requests
+        requests \
+        beautifulsoup4 \
+        pyjwt \
+        flask-unsign \
+        sympy \
+        pillow \
+        numpy
 
 # pwndbg: batch-mode-friendly GDB plugin (D2 — run_gdb is batch-only, never interactive).
 # No `|| true`: a swallowed failure shipped an image with stock gdb that looked

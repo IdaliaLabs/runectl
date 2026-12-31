@@ -24,6 +24,7 @@ _ACTIONS: tuple[tuple[str, str, str], ...] = (
         "action_replay_check",
         "Re-run it from its cassette and check it matches — no spend",
     ),
+    ("Write up selected run", "action_writeup", "Save a Markdown writeup in the current directory"),
     ("Help", "action_help", "What everything on this screen does"),
     ("Quit", "action_quit", "Exit runectl tui"),
 )
