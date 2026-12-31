@@ -1,9 +1,4 @@
-"""`runectl config` — per-provider preferences and run-wide defaults (Phase 2, D20).
-
-Reads/writes `~/.config/runectl/config.toml` via `user_config.py`. This is a
-convenience/discovery surface only: it never makes `--model` optional on
-`runectl run` (D5 stays intact — see `user_config.py`'s module docstring).
-"""
+"""`runectl config`: per-provider preferences and run-wide defaults, stored via `user_config.py`."""
 
 from __future__ import annotations
 

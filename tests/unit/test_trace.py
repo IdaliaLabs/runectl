@@ -1,5 +1,4 @@
-"""M1 gate (plan "Milestones"): 500-event round-trip; SIGKILL leaves a valid
-prefix; `index rebuild` matches the store; secrets never land in trace.jsonl."""
+"""500-event round-trip, a valid prefix after SIGKILL, `index rebuild` and secret redaction."""
 
 from __future__ import annotations
 
@@ -41,14 +40,7 @@ def test_sigkill_leaves_valid_prefix(tmp_path: Path) -> None:
 
 
 def test_a_field_dropped_from_the_schema_does_not_truncate_an_old_trace(tmp_path: Path) -> None:
-    """extra="ignore", not "forbid" (bug found and fixed 2026-09-10).
-
-    A line from a run recorded before a payload class shed a field is not
-    corrupt — it is exactly as valid as it always was. Treating it the same
-    as a SIGKILL-truncated line (test above) silently threw away every event
-    after the first one, on every run recorded before any field was ever
-    removed from any event.
-    """
+    """An event with a since-removed field must still be readable."""
     trace_path = tmp_path / "trace.jsonl"
     artifacts_dir = tmp_path / "artifacts"
     with trace_path.open("w", encoding="utf-8") as fh:

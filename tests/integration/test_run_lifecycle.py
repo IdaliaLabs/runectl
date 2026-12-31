@@ -1,12 +1,4 @@
-"""Run-lifecycle error handling: a run that blows up mid-loop (sandbox death,
-provider failure, billing failure) still produces a well-formed trace — a
-terminal ``run.finished`` event as the last line, the right exit code, and no
-silently-discarded spend. Black-box: written from the spec only, no reading of
-``loop/runner.py`` / ``cli/run_cmd.py`` / ``sandbox/base.py`` bodies.
-
-Follows the StubSandbox + ScriptedProvider + `Runner` conventions in
-``test_walking_skeleton.py`` / ``test_spend_ceiling.py``.
-"""
+"""A run that fails mid-loop still ends the trace with ``run.finished``, the right exit code and its spend."""
 
 from __future__ import annotations
 
@@ -36,12 +28,7 @@ def runectl_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 class _FlakySandbox(StubSandbox):
-    """Every `exec` succeeds except one designated command, which raises
-    `SandboxError`. Keyed by command rather than call count so it fails on
-    the run's own (later) tool call regardless of how many `exec` calls an
-    earlier recon/triage phase makes first — the first *successful* call is
-    whatever recon needs; the point under test is a failure after that.
-    """
+    """Raises `SandboxError` for one designated command; keyed by command, not call count."""
 
     def __init__(self, *args: object, fail_command: str, **kwargs: object) -> None:
         super().__init__(*args, **kwargs)  # type: ignore[arg-type]
@@ -69,10 +56,7 @@ def _run_command(call_id: str, command: str) -> Completion:
 
 
 def _run_sandbox_error_scenario(model_id: str = "claude-sonnet-5"):
-    """Build+run a challenge whose sandbox dies on the second `exec` call.
-
-    Returns (store, run_id, outcome).
-    """
+    """A challenge whose sandbox dies on the second `exec`. Returns (store, run_id, outcome)."""
     store = Store()
     challenge = Challenge(name="err-01", category="misc", description="test")
     category = load_category("misc")
@@ -115,14 +99,14 @@ def _run_sandbox_error_scenario(model_id: str = "claude-sonnet-5"):
 
 
 class _BillingFailsProvider:
-    """A provider whose main call always fails with a billing (usage) error."""
+    """A provider whose call always fails with a billing error."""
 
     def complete(self, *, system, messages, tools, max_tokens, thinking="off"):  # noqa: ANN001
         raise UsageError("out of credit")
 
 
 class _AlwaysFailsProvider:
-    """A provider whose main call always fails with a generic provider error."""
+    """A provider whose call always fails with a provider error."""
 
     def complete(self, *, system, messages, tools, max_tokens, thinking="off"):  # noqa: ANN001
         raise ProviderError("upstream 500")
@@ -168,7 +152,6 @@ def _run_provider_error_scenario(provider: object):
 
 
 def test_sandbox_error_mid_loop_ends_with_terminal_run_finished(runectl_home: Path) -> None:
-    """Criterion 1: SandboxError mid-loop -> error/exit 4, run.finished last, a sandbox error before it."""
     _store, run_id, outcome = _run_sandbox_error_scenario()
 
     assert outcome.outcome == "error"
@@ -192,7 +175,6 @@ def test_sandbox_error_mid_loop_ends_with_terminal_run_finished(runectl_home: Pa
 
 
 def test_provider_billing_error_maps_to_exit_code_6(runectl_home: Path) -> None:
-    """Criterion 2: a UsageError from the provider (billing) exits 6, not 5; trace still ends run.finished."""
     _store, run_id, outcome = _run_provider_error_scenario(_BillingFailsProvider())
 
     assert outcome.outcome == "error"
@@ -205,7 +187,6 @@ def test_provider_billing_error_maps_to_exit_code_6(runectl_home: Path) -> None:
 
 
 def test_provider_generic_error_maps_to_exit_code_5(runectl_home: Path) -> None:
-    """Criterion 2: a plain ProviderError from the provider exits 5, and ends the trace with run.finished."""
     _store, run_id, outcome = _run_provider_error_scenario(_AlwaysFailsProvider())
 
     assert outcome.outcome == "error"
@@ -218,7 +199,6 @@ def test_provider_generic_error_maps_to_exit_code_5(runectl_home: Path) -> None:
 
 
 def test_successful_paid_call_before_error_leaves_nonzero_cost(runectl_home: Path) -> None:
-    """Criterion 3: a real (priced) completion before the error leaves cost_usd > 0, not forced to 0.0."""
     _store, run_id, outcome = _run_sandbox_error_scenario(model_id="claude-sonnet-5")
 
     assert outcome.cost_usd > 0
@@ -232,23 +212,19 @@ def test_successful_paid_call_before_error_leaves_nonzero_cost(runectl_home: Pat
 
 
 def test_resolve_max_cost_rejects_negative_flag() -> None:
-    """Criterion 4: a negative --max-cost is a usage error, not silently accepted."""
     with pytest.raises(UsageError):
         resolve_max_cost(-0.5)
 
 
 def test_resolve_max_cost_allows_zero() -> None:
-    """Criterion 4: 0.0 (disables the ceiling) is a valid, passed-through value."""
     assert resolve_max_cost(0.0) == 0.0
 
 
 def test_resolve_max_cost_passes_through_positive_value() -> None:
-    """Criterion 4: an ordinary positive value passes through unchanged."""
     assert resolve_max_cost(1.25) == 1.25
 
 
 def test_sandbox_session_stops_even_if_start_raises() -> None:
-    """Criterion 5: sandbox_session calls stop() even when start() raises."""
     calls: list[str] = []
 
     class _RecordingSandbox:
@@ -277,7 +253,6 @@ def test_sandbox_session_stops_even_if_start_raises() -> None:
 
 
 def test_spend_ceiling_run_keeps_every_paid_completion_matched(runectl_home: Path) -> None:
-    """Criterion 6: hitting the spend ceiling still records the final paid completion in full."""
     from runectl.trace.writer import TraceWriter
 
     steps = 10
@@ -298,8 +273,7 @@ def test_spend_ceiling_run_keeps_every_paid_completion_matched(runectl_home: Pat
     sandbox.start()
 
     def _expensive_step() -> Completion:
-        # ~$0.25/step on haiku (250k input tokens) — same fixture used by
-        # test_spend_ceiling.py, so max_cost_usd=0.50 stops the run at step 2.
+        # ~$0.25/step on haiku, so max_cost_usd=0.50 stops the run at step 2.
         return Completion(
             text="",
             tool_calls=(ToolCallRequest(id="c", name="run_command", arguments={"command": "echo hi"}),),

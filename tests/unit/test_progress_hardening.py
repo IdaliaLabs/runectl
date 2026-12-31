@@ -1,5 +1,4 @@
-"""Progress-machinery fixes (D8/D16): rev signal anchoring, the strategy-shift
-reason, write_file exemption, and category-schema validation."""
+"""Rev signal anchoring, the strategy-shift reason, the write_file exemption and schema validation."""
 
 from __future__ import annotations
 
@@ -12,7 +11,7 @@ from runectl.progress.tracker import ProgressTracker
 
 
 def test_rev_incorrect_scores_low_not_high() -> None:
-    # F1: `correct` was unanchored, so "Incorrect!" (a failed guess) scored HIGH.
+    # "Incorrect!" must not score high as "correct".
     t = ProgressTracker(category=load("rev"))
     a = t.record("./crackme guess", "Incorrect! Try again.", ok=True, step=1)
     assert a.signal == "low"
@@ -20,7 +19,7 @@ def test_rev_incorrect_scores_low_not_high() -> None:
 
 
 def test_rev_correct_still_scores_high() -> None:
-    # F1: a genuine "Correct!" (the right input) is still a high signal.
+    # A real "Correct!" is still a high signal.
     t = ProgressTracker(category=load("rev"))
     a = t.record("./crackme right", "Correct! Access granted.", ok=True, step=1)
     assert a.signal == "high"
@@ -28,8 +27,7 @@ def test_rev_correct_still_scores_high() -> None:
 
 
 def test_strategy_shift_reports_errors_when_errors_fired() -> None:
-    # F4: the reason kind was read after due_shift() reset the counter, so it
-    # always said "no-progress"; now it reflects the threshold that fired.
+    # The reason reports the threshold that fired.
     t = ProgressTracker(category=load("misc"))
     for i in range(3):
         t.record(f"cmd{i}", "boom", ok=False, step=i + 1)
@@ -38,8 +36,7 @@ def test_strategy_shift_reports_errors_when_errors_fired() -> None:
 
 
 def test_repeated_write_file_is_never_budget_blocked() -> None:
-    # F3: write_file is setup, not a hypothesis — the same filename must not
-    # exhaust the per-hypothesis budget and freeze the write-then-run loop.
+    # write_file is setup: rewriting one file must not exhaust its budget.
     from runectl.loop.state import Challenge
     from runectl.providers.base import Completion, ToolCallRequest, Usage
     from runectl.providers.registry import resolve as resolve_model
@@ -84,6 +81,6 @@ def test_repeated_write_file_is_never_budget_blocked() -> None:
     {"step_limit": 5, "tactic_families": {"bad": "(also unclosed"}},
 ])
 def test_schema_rejects_bad_categories(kwargs: dict) -> None:
-    # F5: a zero budget/step limit or an uncompilable regex fails at load.
+    # A zero budget, step limit or bad regex fails at load.
     with pytest.raises(ValidationError):
         Category(name="x", brief="b", playbook="p", **kwargs)

@@ -13,7 +13,7 @@ import typer
 from runectl.challenges import resolve_challenge
 from runectl.cli.arena_cmd import offer_setup
 from runectl.cli.render import human_renderer, render_ndjson
-from runectl.config import CONTAINER_NAME_PREFIX, DEFAULT_MAX_COST_USD
+from runectl.config import DEFAULT_MAX_COST_USD
 from runectl.engine import RunRequest, SolveResult, pick_model, solve
 from runectl.errors import RunectlError, UsageError
 from runectl.flags.judge import APPROVAL_POLICIES, ApprovalPolicy
@@ -77,11 +77,11 @@ def solve_command(
     description: str = typer.Option("", "--description", "-d", help="Challenge text"),
     file: list[str] = typer.Option([], "--file", "-f", help="Extra file to give the agent; repeatable"),
     model: list[str] = typer.Option(
-        [], "--model", "-m", help="Model to use; repeat to try several [default: from your keys]"
+        [], "--model", "-m", help="Model to use; repeat to try several (default: from your keys)"
     ),
     attempts: int = typer.Option(1, "--attempts", "-n", min=1, max=50, help="Independent tries per model"),
     parallel: int | None = typer.Option(
-        None, "--parallel", "-p", min=1, max=16, help="Attempts at once [default: one per model]"
+        None, "--parallel", "-p", min=1, max=16, help="Attempts at once (default: one per model)"
     ),
     agree: int = typer.Option(
         1, "--agree", min=1, help="Accept a flag only when this many attempts found the same one"
@@ -91,13 +91,13 @@ def solve_command(
     flag_format: str | None = typer.Option(None, "--flag-format", help="Regex the whole flag must match"),
     hint: str = typer.Option("", "--hint", help="Something the agent should know"),
     max_cost: float | None = typer.Option(
-        None, "--max-cost", help="USD ceiling per attempt, 0 for none [default: 0.50]"
+        None, "--max-cost", help="USD ceiling per attempt, 0 for none (default: 0.50)"
     ),
     max_steps: int | None = typer.Option(None, "--max-steps", help="Step ceiling per attempt"),
-    network: str | None = typer.Option(None, "--network", help="none or bridge [default: by category]"),
+    network: str | None = typer.Option(None, "--network", help="none or bridge (default: by category)"),
     thinking: str | None = typer.Option(None, "--thinking", help="off, low, medium, high, xhigh or max"),
     approval: str | None = typer.Option(
-        None, "--approval", help="gated, strict or auto: which flags need a yes [default: gated]"
+        None, "--approval", help="gated, strict or auto: which flags need a yes (default: gated)"
     ),
     record: bool = typer.Option(False, "--record", help="Keep provider replies so the run can be replayed"),
     utility_model: str | None = typer.Option(None, "--utility-model", help="Model that writes summaries"),
@@ -259,7 +259,3 @@ def _print_summary(result: SolveResult) -> None:
         typer.echo(f"\n{result.outcome}: {runs}", err=True)
         if last:
             typer.echo(f"  runectl resume {last} --hint '...'   carry on from here", err=True)
-
-
-def attach_hint(run_id: str) -> str:
-    return f"docker exec -it {CONTAINER_NAME_PREFIX}{run_id} bash"

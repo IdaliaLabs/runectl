@@ -1,12 +1,4 @@
-"""The six tools, defined once; wire formats are derived per provider (D7).
-
-Carried from the predecessor tool's proven minimal surface:
-``run_command`` is the workhorse, ``run_gdb`` is batch-only so it can never
-hang the loop, ``write_file`` + ``run_command`` is the
-exploit-script pattern, ``search_flag`` and ``submit_flag`` close the loop.
-``view_image`` exists because the shell cannot show the model a picture. Another
-tool is added only if a category demonstrably can't be served by shell (D7).
-"""
+"""The tools, defined once; each provider wire format is derived from them."""
 
 from __future__ import annotations
 
@@ -162,8 +154,7 @@ def to_openai(tools: Sequence[ToolSchema] = TOOLS) -> list[dict[str, Any]]:
 
 
 def to_openai_responses(tools: Sequence[ToolSchema] = TOOLS) -> list[dict[str, Any]]:
-    """Function tools for the Responses API — flat, unlike Chat Completions' nested
-    `{"type":"function","function":{...}}`."""
+    """Function tools for the Responses API, which are flat unlike Chat Completions'."""
     return [
         {
             "type": "function",

@@ -1,19 +1,4 @@
-"""Cached and thinking tokens must reach the ledger (D18).
-
-Regression for two bugs found 2026-09-11, both silent, both in the numbers this
-tool publishes:
-
-- OpenAI's adapter assigned `prompt_tokens` — the *total*, cached tokens
-  included — straight to `Usage.input_tokens`, whose contract is uncached input
-  only. Every cache hit was billed at the full input rate.
-- Google's adapter did the same, and additionally dropped `thoughts_token_count`
-  entirely. Gemini reports thinking tokens outside `candidates_token_count` and
-  still bills them at the output rate, so reasoning spend was invisible — the
-  understatement growing with exactly the setting that makes a run expensive.
-
-Anthropic's adapter was already correct and is included here so the three stay
-in agreement.
-"""
+"""Cached and thinking tokens reach the ledger for each adapter."""
 
 from __future__ import annotations
 
@@ -68,9 +53,7 @@ def test_missing_usage_metadata_is_zero_not_a_crash() -> None:
 
 
 def test_cache_read_multiplier_is_per_model() -> None:
-    """`gpt-4o` reads cached input at 0.50x, not the 0.10x the old module-level
-    constant applied to every model. One million cached tokens at $2.50/1M:
-    $1.25 at the real rate, $0.25 at the old one."""
+    """Cached input is priced per model: 0.50x for `gpt-4o`."""
     ledger = CostLedger()
     cost = ledger.record(
         resolve("gpt-4o"), input_tokens=0, output_tokens=0, cache_read_tokens=1_000_000

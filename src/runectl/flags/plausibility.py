@@ -1,13 +1,6 @@
-"""Plausibility filtering (D11/D15): does this even look like a real flag?
+"""Cheap, deterministic rejection of strings that do not look like a real flag.
 
-Cheap, deterministic rejections that run before anything expensive. Every
-pattern here is a shape the predecessor actually submitted or nearly submitted:
-the template from a challenge's own README, a UUID scraped from a page, a
-fragment of JSON, a capture-interface id from tshark output.
-
-Kept conservative on purpose. A false *rejection* costs one more step; a false
-*acceptance* costs the challenge, and under competition scoring a wrong flag is
-worse than no flag at all (D15 mechanism 5).
+Conservative: a false rejection costs one step, a wrong flag costs the challenge.
 """
 
 from __future__ import annotations

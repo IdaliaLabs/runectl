@@ -1,13 +1,7 @@
-"""stdout=NDJSON (off-TTY default); stderr=human render (D4, D13).
+"""NDJSON on stdout, human-readable lines on stderr.
 
-Each renderer is a pure function of one event — it may never read run state
-(D4), which is what guarantees the human view can only ever show you something
-the trace actually contains.
-
-The human render exists to be watched live while an agent works, so it is one
-short line per event: what it did, what came back, what it cost. Full command
-text and full output are in ``trace.jsonl``; this is the readable surface over
-it, not a replacement for it.
+Each renderer is a pure function of one event, so it shows only what the trace contains. Full
+commands and output are in ``trace.jsonl``.
 """
 
 from __future__ import annotations
@@ -44,12 +38,12 @@ def render_ndjson(event: Event) -> None:
 
 
 def width() -> int:
-    # Fall back to a sane fixed width when stderr is redirected to a file.
+    # Fixed fallback width when stderr is redirected.
     return max(60, min(shutil.get_terminal_size((100, 24)).columns, 140))
 
 
 def _flat(text: str, limit: int) -> str:
-    """Collapse to one line and clip, so a 3KB exploit script stays one row."""
+    """Collapse to one line and clip."""
     single = " ".join(text.split())
     if len(single) <= limit:
         return single
@@ -57,7 +51,7 @@ def _flat(text: str, limit: int) -> str:
 
 
 def _tool_arg_summary(arguments: dict[str, object], limit: int) -> str:
-    """Show the argument that actually says what the step is doing."""
+    """The argument that says what the step is doing."""
     for key in ("command", "flag_pattern", "filename", "binary_path", "flag"):
         value = arguments.get(key)
         if isinstance(value, str) and value:
@@ -93,8 +87,7 @@ def event_line(payload: EventPayload, width: int) -> str | None:
         body = payload.stdout or payload.stderr
         return f"{payload.step:>3} ← {mark:<12} {_flat(body, budget - 8)} ({payload.duration_s:.1f}s)"
     if isinstance(payload, LlmThinking):
-        # Clipped like everything else here — the full text is in trace.jsonl,
-        # and (once built) the TUI's thinking pane is where it's read in full.
+        # Clipped; the full text is in trace.jsonl.
         mark = "…" if payload.truncated else ""
         return f"{payload.step:>3} ∴ {_flat(payload.text, budget)}{mark}"
     if isinstance(payload, LlmResponse):
@@ -113,13 +106,11 @@ def event_line(payload: EventPayload, width: int) -> str | None:
     if isinstance(payload, FlagCandidate):
         return f"{payload.step:>3} ? candidate {payload.flag}"
     if isinstance(payload, FlagReviewed):
-        # The reviewer's own words, not a summary of them — reading why a model
-        # doubted a flag is the entire point of the pass.
+        # The reviewer's own words.
         mark = "ok" if payload.sound else "doubts"
         return f"{payload.step:>3} ⚖ review {mark}: {_flat(payload.reason, width - 20)}"
     if isinstance(payload, FlagRederived):
-        # The gating check under `gated`, so what it ran and whether the string
-        # came back is worth a line of its own rather than only a verdict.
+        # Re-derivation gates the flag, so it gets its own line.
         if payload.errored:
             mark = "failed"
         elif payload.matched:

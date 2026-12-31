@@ -1,9 +1,7 @@
-"""Append-only JSONL trace writer (D3).
+"""Append-only JSONL trace writer.
 
-Two hooks run on every event before it hits disk: secret redaction (so a leaked
-key can never land in ``trace.jsonl``) and >8KB spill to ``artifacts/`` (so the
-trace file stays greppable). The writer flushes and ``fsync``s after every
-event, so a SIGKILL leaves a valid, replayable prefix rather than a torn file.
+Every event is redacted for secrets, has large values spilled to ``artifacts/``, and is
+fsynced, so a killed run leaves a readable prefix.
 """
 
 from __future__ import annotations
@@ -21,9 +19,7 @@ from runectl.trace.events import Event, EventPayload
 
 OnEmit = Callable[[Event], None]
 
-# Secret patterns redacted from every event before it is written. Conservative
-# on purpose: over-redacting a false positive is free, under-redacting a real
-# key is not.
+# Secret patterns redacted from every event. Over-redacting is preferred to missing a key.
 _REDACT_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"sk-ant-[A-Za-z0-9_-]{10,}"),
     re.compile(r"sk-proj-[A-Za-z0-9_-]{10,}"),
@@ -96,8 +92,7 @@ class TraceWriter:
         return self._seq
 
     def set_on_emit(self, on_emit: OnEmit | None) -> None:
-        """Attach a render callback (D13: only cli/ code may supply one — this
-        writer never interprets or prints an event itself, only forwards it)."""
+        """Attach a render callback; the writer only forwards events to it."""
         self._on_emit = on_emit
 
     def emit(self, payload: EventPayload) -> Event:

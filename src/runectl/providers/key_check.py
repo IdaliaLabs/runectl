@@ -1,9 +1,6 @@
-"""Confirm a provider accepts an API key without spending anything.
+"""Confirm a provider accepts an API key with one free model-listing request.
 
-Each check is one model-listing request: authenticated, free, and the cheapest
-call every SDK offers. Timeout is 10 seconds and retries are disabled so a
-failure reports promptly. The key is passed only to the SDK client; no message
-built here includes it.
+10 second timeout, no retries. No message built here includes the key.
 """
 
 from __future__ import annotations

@@ -1,10 +1,7 @@
-"""Durable run storage: files are authoritative (D3).
+"""Run storage: files are authoritative.
 
-``~/.local/share/runectl/runs/<run_id>/{run.json,trace.jsonl,artifacts/,cassette.jsonl}``.
-``run.json`` is a small manifest rewritten wholesale on ``finish_run``; everything
-that happened during the run lives in ``trace.jsonl``, written incrementally by
-:class:`~runectl.trace.writer.TraceWriter`. No database is required for a run to
-exist or be replayed.
+``runs/<run_id>/{run.json,trace.jsonl,artifacts/,cassette.jsonl}``. ``run.json`` is a manifest;
+the history is in ``trace.jsonl``.
 """
 
 from __future__ import annotations
@@ -41,14 +38,9 @@ class RunManifest(BaseModel):
     steps_used: int = 0
     progress_steps: int = 0
     blocked_steps: int = 0
-    # D20 — the *resolved* thinking level (post-clamp), same rule as
-    # progress_steps: a run's reasoning spend has to be discoverable from
-    # run.json alone, not only by re-reading trace.jsonl's run.started event.
+    # The resolved (post-clamp) thinking level.
     thinking_level: str = "off"
-    # Set when a human (or driving agent) finalized a pending candidate with
-    # `runectl flag approve` (D11). It keeps an approved solve distinguishable
-    # from one the judge cleared on its own — `runectl bench` scores them apart,
-    # and a report that hid the difference would be flattering, not honest.
+    # Set when a pending candidate is finalized with `runectl flag approve`; bench scores those apart.
     approved_at: float | None = None
 
 
@@ -132,12 +124,7 @@ class Store:
         return manifest
 
     def approve_flag(self, run_id: str, *, flag: str) -> RunManifest:
-        """Finalize a pending candidate out of band (D11's `flag approve`).
-
-        Deliberately not `finish_run`: the run already finished, and rewriting
-        `finished_at` would erase when it actually ended. This records a second,
-        later decision on top of a completed run.
-        """
+        """Finalize a pending candidate, keeping the original `finished_at`."""
         manifest = self.read_manifest(run_id)
         manifest = manifest.model_copy(
             update={
@@ -154,10 +141,7 @@ class Store:
         return RunManifest.model_validate_json(self.manifest_path(run_id).read_text())
 
     def _write_manifest(self, manifest: RunManifest) -> None:
-        # Atomic: write a sibling temp file, then rename over the target. A crash
-        # or a concurrent reader sees the old manifest or the new one, never a
-        # half-written one — a partial run.json otherwise empties `index rebuild`
-        # and crashes the TUI on startup (both only tolerated FileNotFoundError).
+        # Atomic write and rename, so a reader never sees a half-written manifest.
         path = self.manifest_path(manifest.run_id)
         tmp = path.with_name(path.name + ".tmp")
         tmp.write_text(manifest.model_dump_json(indent=2))

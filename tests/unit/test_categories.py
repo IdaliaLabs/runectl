@@ -51,13 +51,9 @@ def test_unknown_category_raises() -> None:
 
 
 def test_required_tools_are_installed_in_the_arena_image() -> None:
-    """A category may not claim a tool the arena image never installs.
-
-    Caught `zbarimg` missing from the Dockerfile while misc.toml required it.
-    This is a text check, not a real container probe — the arena image cannot be
-    built in this suite (no daemon) — so it catches omissions, not breakage.
-    """
-    dockerfile = (Path(__file__).resolve().parents[2] / "arena" / "Dockerfile").read_text()
+    """A text check of the Dockerfile: it catches omissions, not breakage."""
+    root = Path(__file__).resolve().parents[2]
+    dockerfile = (root / "src" / "runectl" / "arena" / "Dockerfile").read_text()
     # A tool whose apt package name differs from the binary the category names.
     provided_by_base = {
         "strings": "binutils",
@@ -69,4 +65,4 @@ def test_required_tools_are_installed_in_the_arena_image() -> None:
     for name, category in load_all().items():
         for tool in category.required_tools:
             package = provided_by_base.get(tool, tool)
-            assert package in dockerfile, f"{name}.toml requires {tool!r}, absent from arena/Dockerfile"
+            assert package in dockerfile, f"{name}.toml requires {tool!r}, absent from the Dockerfile"

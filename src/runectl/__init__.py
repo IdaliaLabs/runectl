@@ -1,9 +1,5 @@
-"""runectl — an agentic CTF solver CLI (Idalia Labs)."""
+"""An AI agent that solves CTF challenges in a Docker sandbox and shows its evidence."""
 
-from importlib.metadata import PackageNotFoundError, version
+from importlib.metadata import version
 
-try:
-    # Read from the installed metadata so it cannot drift from pyproject.toml.
-    __version__ = version("runectl")
-except PackageNotFoundError:  # running from a source tree that was never installed
-    __version__ = "0.0.0"
+__version__ = version("runectl")

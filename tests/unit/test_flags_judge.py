@@ -1,5 +1,4 @@
-"""The M4 minimal flag path (D15 seam): reject a flag with no
-provenance in observed tool output, accept one that literally appeared."""
+"""The minimal flag path: reject a flag with no provenance in tool output, accept one that appeared."""
 
 from __future__ import annotations
 

@@ -649,7 +649,7 @@ async function openNew(mine) {
   const need = (what, how) => h("div", {class: "notice"}, what + " ", how ? h("code", {}, how) : "");
   const missing = [];
   if (!state.docker) missing.push(need("Docker is not reachable. Start Docker Desktop or the Docker daemon, then reload this page."));
-  else if (!state.image) missing.push(need("The sandbox image " + state.image_tag + " is not built. Run", "runectl arena build"));
+  else if (!state.image) missing.push(need("The sandbox image " + state.image_tag + " is missing. Run", "runectl arena setup"));
   if (!Object.values(state.keys).some(Boolean)) missing.push(need("No provider key is stored. Run", "runectl keys set anthropic"),
     h("p", {class: "small dim"}, "openai, google and openrouter work the same way. A local server needs no key."));
   setup.replaceChildren(...missing);

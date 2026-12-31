@@ -1,14 +1,6 @@
-"""Hand-authored completions for free, deterministic unit tests (D5).
+"""Scripted completions for deterministic tests with no API spend.
 
-Together with :class:`~runectl.sandbox.stub.StubSandbox`, this is what lets the
-whole loop run with no daemon and no API spend.
-
-A step may also be a callable taking the conversation so far. That exists for
-one specific reason: D15 makes the agent cite the `seq` of the observation a
-flag came from, and a seq is only knowable once the run is underway — a
-scripted step that reads it out of the history is doing exactly what a real
-model does with the `[observation seq=N]` header, rather than hardcoding a
-number that any new trace event would silently invalidate.
+A step may be a callable taking the history, so it can cite the `seq` of an observation.
 """
 
 from __future__ import annotations
@@ -28,8 +20,7 @@ class ScriptedProvider:
     def __init__(self, completions: Sequence[Step]) -> None:
         self._completions = list(completions)
         self._cursor = 0
-        # D20 — the thinking level each call was made with, for tests that
-        # assert the loop resolved and requested the level they expected.
+        # Thinking level of each call, for tests to assert on.
         self.thinking_requests: list[ThinkingLevel] = []
 
     def complete(

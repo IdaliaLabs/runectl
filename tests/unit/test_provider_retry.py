@@ -1,6 +1,6 @@
-"""D5/M3 gate: a 429/5xx/timeout storm degrades (retry, then a clean
-ProviderError) rather than aborting the process; a transient error that
-clears within the retry budget succeeds and is costed exactly once."""
+"""A 429/5xx/timeout storm retries then raises ProviderError; a transient error that clears is
+costed once.
+"""
 
 from __future__ import annotations
 
@@ -92,7 +92,7 @@ def test_tool_call_request_round_trips_through_scripted_provider() -> None:
 
 
 class _AuthFailingProvider:
-    """An adapter that classified a 401 as a UsageError (an invalid key)."""
+    """An adapter that classified a 401 as a UsageError."""
 
     def __init__(self) -> None:
         self.calls = 0
@@ -106,7 +106,6 @@ class _AuthFailingProvider:
 
 
 def test_auth_error_is_not_retried_and_surfaces_as_usage_error() -> None:
-    """A bad key must fail once, cleanly (exit 6), not be hammered four times."""
     provider = _AuthFailingProvider()
     ledger = CostLedger()
     with pytest.raises(UsageError) as caught:
@@ -130,14 +129,7 @@ def test_error_factories_carry_actionable_text_and_the_right_exit_codes() -> Non
 
 
 def test_a_provider_stated_retry_delay_is_honored() -> None:
-    """Found live on 2026-09-13 against Gemini's free tier.
-
-    Exponential backoff over four attempts waits roughly seven seconds in total.
-    A per-minute quota that clears in thirty-five is therefore indistinguishable
-    from a hard failure — the run died after four fast retries against a limit
-    that was about to lift. Free-tier users are exactly who the README points at
-    cheap models, so this was their default experience.
-    """
+    """A per-minute quota can outlast the whole backoff schedule, so the stated delay is used."""
     from runectl.providers.base import MAX_RETRY_AFTER_S
 
     class _RateLimited:
@@ -164,8 +156,7 @@ def test_a_provider_stated_retry_delay_is_honored() -> None:
 
 
 def test_an_absurd_retry_delay_is_capped() -> None:
-    """D19 bounds dollars; nothing bounds wall-clock, so a hostile or buggy
-    delay must not park a run for a day."""
+    """A bad delay value must not park a run."""
     from runectl.providers.base import MAX_RETRY_AFTER_S
 
     class _Hostile:

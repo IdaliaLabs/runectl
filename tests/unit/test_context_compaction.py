@@ -1,6 +1,4 @@
-"""History compaction (D12, simple compaction as of 2026-09-16): it triggers,
-it pins the challenge message, and it never leaves a verbatim turn (hence no
-orphaned tool result and no thinking block) across the boundary."""
+"""History compaction triggers, keeps the challenge message and replays no earlier turn verbatim."""
 
 from __future__ import annotations
 
@@ -29,9 +27,7 @@ def test_compaction_folds_everything_after_the_pinned_head_into_one_summary() ->
 
 
 def test_no_verbatim_turn_survives_the_boundary() -> None:
-    """Nothing after the pinned head is replayed verbatim, so a tool result can
-    never be orphaned and a provider-native thinking block is never sent against
-    an edited prefix (the preserved-thinking check's failure shape)."""
+    """A tool result is never orphaned and no thinking block is sent against an edited prefix."""
     history = [
         Message(role="user", content="start"),
         Message(role="user", content="filler"),
@@ -54,8 +50,7 @@ def test_no_verbatim_turn_survives_the_boundary() -> None:
 
 
 def test_context_builder_compacts_without_a_utility_model() -> None:
-    """No llm_summarize wired (tests, replay) still compacts deterministically
-    rather than silently dropping the older context."""
+    """Without a summarizer, compaction still extracts the older context."""
     builder = ContextBuilder(max_chars=100)
     history = [Message(role="user", content=f"m{i}") for i in range(30)]
 
@@ -64,14 +59,12 @@ def test_context_builder_compacts_without_a_utility_model() -> None:
     assert len(compacted) == 2
     assert compacted[0].content == "m0"  # the pinned head
     assert compacted[1].content.startswith("[compacted summary of 29 earlier messages]")
-    # A compacted history is far under the budget, so the next step does not
-    # re-compact (and never summarizes its own summary).
+    # A compacted history does not compact again on the next step.
     assert builder.maybe_compact(compacted) == compacted
 
 
 def test_compaction_does_not_refire_every_step() -> None:
-    """The keep-tail scheme trimmed to exactly the budget and re-fired on every
-    subsequent step; simple compaction leaves room for many steps first."""
+    """Compaction must not re-fire on every step."""
     builder = ContextBuilder(max_chars=2_000)
     history = [Message(role="user", content=f"m{i} " * 50) for i in range(20)]
     builder.llm_summarize = lambda _text: "short summary"
@@ -92,14 +85,12 @@ def test_compaction_does_not_refire_every_step() -> None:
         compacted = builder.maybe_compact(compacted)
         if len(compacted) < before:
             calls += 1
-    # Far fewer than one-per-step (keep-tail would have been ~10).
+    # Far fewer than one compaction per step.
     assert calls <= 3
 
 
 def test_empty_utility_summary_falls_back_to_extractive() -> None:
-    """If the utility model returns nothing (its reasoning ate the token budget),
-    compaction must not drop the history — it falls back to the deterministic
-    head/tail/salient extraction (D12 promises never to drop)."""
+    """An empty summary falls back to extraction."""
     builder = ContextBuilder(max_chars=100, llm_summarize=lambda _text: "")
     history = [Message(role="user", content=f"m{i} error flag{{x{i}}}") for i in range(30)]
 
@@ -112,8 +103,6 @@ def test_empty_utility_summary_falls_back_to_extractive() -> None:
 
 
 def test_a_repeat_after_compaction_is_shown_again() -> None:
-    """The output a digest points at is gone once history is folded, so telling the
-    model it "already saw" it would point at nothing."""
     builder = ContextBuilder(max_chars=50)
     text = "secret map " * 100
     assert builder.render_tool_output(text, step=1) == text

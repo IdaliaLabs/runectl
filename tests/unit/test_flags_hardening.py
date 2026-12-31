@@ -1,10 +1,5 @@
-"""Hardening the D15 false-flag subsystem: wrapper attestation, anti-echo
-coverage across history, trailing-junk rejection, the `auto` policy's
-relationship to `--flag-format`, the `search_flag` grep shape, and decoy
-taunt detection.
-
-These encode fixes, not current behavior — some are expected to fail until
-the underlying checks are tightened.
+"""False-flag checks: wrapper attestation, anti-echo, trailing junk, `auto` with `--flag-format`,
+`search_flag` and decoy taunts.
 """
 
 from __future__ import annotations
@@ -20,7 +15,7 @@ from runectl.tools.dispatch import ToolDispatcher
 
 
 class _Executor:
-    """Replays fixed output per command, and records what was re-run."""
+    """Replays fixed output per command and records re-runs."""
 
     def __init__(self, script: dict[str, str] | None = None) -> None:
         self.script = script or {}
@@ -48,14 +43,14 @@ def _observation(seq: int, stdout: str, *, command: str = "", shell: str = "") -
     )
 
 
-# -- 1. wrapper attestation is case-sensitive and structural -----------------
+# -- wrapper attestation is case-sensitive and structural -----------------
 
 _INVENTED_FLAG = "flag{deadbeef1234}"
 _INVENTED_PAYLOAD = "deadbeef1234"
 
 
 def test_generic_flag_word_does_not_attest_an_invented_wrapper() -> None:
-    # Criterion 1: the bare word "flag" in a description is not "flag{" attestation.
+    # The bare word "flag" in a description does not attest "flag{".
     history = [_observation(5, f"leaked: {_INVENTED_PAYLOAD}", shell="python3 solve.py")]
     verdict = FlagJudge(
         approval_policy="auto",
@@ -65,7 +60,7 @@ def test_generic_flag_word_does_not_attest_an_invented_wrapper() -> None:
 
 
 def test_wrapper_named_in_description_supports_payload_only_provenance() -> None:
-    # Criterion 1: a wrapper actually spelled out (e.g. "csictf{") still attests.
+    # A spelled-out wrapper attests.
     flag = "csictf{deadbeef1234}"
     payload = "deadbeef1234"
     history = [_observation(5, payload, shell="python3 solve.py")]
@@ -78,7 +73,7 @@ def test_wrapper_named_in_description_supports_payload_only_provenance() -> None
 
 
 def test_wrapper_attestation_is_case_sensitive() -> None:
-    # Criterion 1: "CSICTF{" in the description must not attest "csictf{".
+    # Attestation is case-sensitive.
     flag = "csictf{deadbeef1234}"
     payload = "deadbeef1234"
     history = [_observation(5, payload, shell="python3 solve.py")]
@@ -91,8 +86,7 @@ def test_wrapper_attestation_is_case_sensitive() -> None:
 
 
 def test_flag_format_alone_can_attest_the_wrapper() -> None:
-    # Criterion 1: the spec names "description or flag_format" — a wrapper
-    # stated only in --flag-format (normal escaped-brace regex) must attest too.
+    # A wrapper stated only in an escaped --flag-format regex also attests.
     flag = "zctf{deadbeef1234}"
     payload = "deadbeef1234"
     history = [_observation(5, payload, shell="python3 solve.py")]
@@ -104,13 +98,13 @@ def test_flag_format_alone_can_attest_the_wrapper() -> None:
     assert verdict.decision == "finalized"
 
 
-# -- 2 & 3. anti-echo covers earlier history, including non-ASCII ------------
+# -- anti-echo covers earlier history, including non-ASCII ----------------
 
 _SELF_AUTHORED_FLAG = "flag{selfauthored12}"
 
 
 def test_earlier_self_authored_payload_taints_a_later_clean_looking_citation() -> None:
-    # Criterion 2: anti-echo must scan every earlier observation, not just the cited one.
+    # Every earlier observation is scanned, not just the cited one.
     history = [
         ToolObservation(
             seq=10,
@@ -139,7 +133,7 @@ _UNICODE_FLAG = "flag{ünïcødé_payload}"
 
 
 def test_anti_echo_catches_a_non_ascii_payload_written_earlier() -> None:
-    # Criterion 3: anti-echo must survive non-ASCII / escaped payloads.
+    # Non-ASCII payloads are covered too.
     history = [
         ToolObservation(
             seq=1,
@@ -162,15 +156,12 @@ def test_anti_echo_catches_a_non_ascii_payload_written_earlier() -> None:
     assert verdict.decision != "finalized"
 
 
-# -- 4. trailing junk is not accepted -----------------------------------------
+# -- trailing junk is not accepted ----------------------------------------
 
 
 @pytest.mark.parametrize("junk", [".", "\n"], ids=["trailing-dot", "trailing-newline"])
 def test_trailing_junk_on_the_candidate_is_not_accepted(junk: str) -> None:
-    # Criterion 4: format matching is a full match; the raw flag must be clean.
-    # Wrapper attestation is via the description (flag_format text is escaped
-    # regex, not literal "flag{", so it would not attest on its own — see the
-    # flag_format-alone test above); this isolates the trailing-junk check.
+    # The wrapper is attested by the description, isolating the trailing-junk check.
     clean_flag = "flag{real_payload_x}"
     dirty_flag = clean_flag + junk
     history = [_observation(1, f"decoded: {clean_flag} done", shell="python3 solve.py")]
@@ -184,8 +175,7 @@ def test_trailing_junk_on_the_candidate_is_not_accepted(junk: str) -> None:
 
 
 def test_trailing_newline_does_not_slip_through_without_an_explicit_format() -> None:
-    # Criterion 4: "trailing junk and whitespace are not accepted" is a general
-    # rule, not one contingent on --flag-format being supplied to catch it.
+    # Trailing junk is rejected even without --flag-format.
     clean_flag = "flag{real_payload_x}"
     dirty_flag = clean_flag + "\n"
     history = [_observation(1, f"decoded: {clean_flag} done", shell="python3 solve.py")]
@@ -197,13 +187,13 @@ def test_trailing_newline_does_not_slip_through_without_an_explicit_format() -> 
     assert verdict.decision != "finalized"
 
 
-# -- 5. `auto` still respects an explicit flag_format -------------------------
+# -- `auto` still respects an explicit flag_format ------------------------
 
 _FLAG = "csictf{you_are_a_basic_person}"
 
 
 def test_auto_holds_a_flag_format_mismatch_instead_of_finalizing() -> None:
-    # Criterion 5: `auto` does not bypass a supplied --flag-format that fails.
+    # `auto` does not bypass a failing --flag-format.
     history = [_observation(10, f"decoded: {_FLAG}", shell="python3 solve.py")]
     verdict = FlagJudge(
         approval_policy="auto",
@@ -214,7 +204,7 @@ def test_auto_holds_a_flag_format_mismatch_instead_of_finalizing() -> None:
 
 
 def test_auto_without_flag_format_still_finalizes_a_plausible_cited_flag() -> None:
-    # Criterion 5: no --flag-format at all is not the same as a failed one.
+    # No --flag-format is not a failed one.
     history = [_observation(10, f"decoded: {_FLAG}", shell="python3 solve.py")]
     verdict = FlagJudge(
         approval_policy="auto",
@@ -223,11 +213,11 @@ def test_auto_without_flag_format_still_finalizes_a_plausible_cited_flag() -> No
     assert verdict.decision == "finalized"
 
 
-# -- 6. `search_flag` grep shape ----------------------------------------------
+# -- `search_flag` grep shape ---------------------------------------------
 
 
 def test_search_flag_returns_full_lines_and_excludes_the_live_log() -> None:
-    # Criterion 6: no standalone -o (only-matching), and .agent_live.log is excluded.
+    # No -o, and .agent_live.log is excluded.
     stub = StubSandbox(default=ok(""))
     stub.start()
     result = ToolDispatcher(stub).dispatch("search_flag", {"flag_pattern": "picoCTF{"})
@@ -237,13 +227,11 @@ def test_search_flag_returns_full_lines_and_excludes_the_live_log() -> None:
     assert "exclude" in result.shell_command.lower()
 
 
-# -- 7. decoy detection is about the taunt, not the payload's spelling -------
+# -- decoy detection ------------------------------------------------------
 
 
 def test_a_taunt_around_a_payload_is_still_caught_as_a_decoy() -> None:
-    # Criterion 7: a payload sighted next to "nice try, not the flag" is a decoy.
-    # Wrapper attestation is via the description (see the flag_format-alone
-    # test in criterion 1) so this isolates the decoy-taunt check itself.
+    # A payload next to "nice try, not the flag" is a decoy.
     flag = "csictf{legit_but_teased}"
     payload = "legit_but_teased"
     history = [
@@ -262,7 +250,7 @@ def test_a_taunt_around_a_payload_is_still_caught_as_a_decoy() -> None:
 
 
 def test_a_decoy_word_inside_a_genuine_payload_is_not_rejected() -> None:
-    # Criterion 7: "almost" inside the payload itself is not a taunt.
+    # "almost" inside the payload is not a taunt.
     flag = "flag{almost_there_but_real}"
     history = [_observation(1, f"decoded: {flag}", shell="python3 solve.py")]
     verdict = FlagJudge(

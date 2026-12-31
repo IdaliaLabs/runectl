@@ -38,7 +38,7 @@ def ui_command(
 
 def export_command(
     run_id: str = typer.Argument(..., help="A finished run"),
-    output: Path | None = typer.Option(None, "--output", "-o", help="Where to write [default: RUN_ID.html]"),
+    output: Path | None = typer.Option(None, "--output", "-o", help="Where to write (default: RUN_ID.html)"),
 ) -> None:
     """Write a finished run as one HTML file that opens without a server."""
     out = output or Path(f"{run_id}.html")

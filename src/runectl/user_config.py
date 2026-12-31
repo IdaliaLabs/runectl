@@ -1,33 +1,7 @@
-"""User-editable preferences: ``~/.config/runectl/config.toml`` (Phase 2, D5/D20).
+"""User preferences stored in ``~/.config/runectl/config.toml``: plain text, never keys.
 
-Distinct from ``config.py`` (fixed paths and unmeasured engine tunables) and
-from ``providers/keys.py`` (secrets — the keyring or a 0600 file, never here).
-This file stores *preferences* only: a default model and thinking level per
-provider. It is plain text, non-secret, and safe to check into dotfiles.
-
-This does **not** relax D5. ``runectl run`` still requires ``--model`` on
-every invocation — nothing here is read by the run path to silently choose a
-model. What reads this file is discovery/convenience surfaces only:
-``runectl models list`` (to show what's configured) and the TUI's launcher (to
-*prefill* a field the user still sees and can change before it composes an
-explicit ``--model``/``--thinking`` command line).
-
-Four keys are read: ``model`` and ``thinking`` per provider section, and
-``approval`` and ``max_cost`` in a run-wide ``[run]`` section.
-
-The two run-wide keys have a history worth knowing. Readers for them existed
-here briefly and were never wired into the run path; on 2026-09-09 they were
-removed rather than left standing as an unkept promise — but ``runectl
-config``'s own ``--help`` went on advertising "run-wide defaults (approval,
-max_cost)" the whole time, so ``config set run.max_cost 5`` succeeded, wrote
-the file, and changed nothing. A silent no-op behind a documented promise is
-worse than either honest option. Wired up properly on 2026-09-13.
-
-Precedence is **explicit flag > config > built-in default**, which is what
-keeps this from touching D5: ``--model`` is still required on every ``runectl
-run``, and nothing here can make a run cheaper, more permissive, or
-differently-modelled than what the command line says. A stored value is only
-consulted when the flag is absent.
+Holds ``model`` and ``thinking`` per provider section, and ``approval`` and ``max_cost`` under
+``[run]``. Precedence is explicit flag > config > built-in default.
 """
 
 from __future__ import annotations
@@ -43,11 +17,7 @@ from runectl.errors import UsageError
 from runectl.flags.judge import APPROVAL_POLICIES, ApprovalPolicy
 from runectl.providers.registry import THINKING_LEVELS, ProviderName, ThinkingLevel
 
-# The same "looks like a secret" shapes trace/writer.py redacts on the way out
-# of the trace, reused here on the way in: a key pasted into config.toml by
-# mistake is rejected at load time rather than sitting unprotected in a
-# plaintext file no code path was written to guard (D5's "never written to
-# project config" — this file *is* project/user config).
+# Secret-shaped values are rejected at load time: this file is plaintext.
 _KEY_SHAPED = re.compile(
     r"^(sk-ant-[A-Za-z0-9_-]{10,}|sk-proj-[A-Za-z0-9_-]{10,}|sk-[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{20,})$"
 )
@@ -73,8 +43,7 @@ def load() -> dict[str, Any]:
     try:
         data = tomllib.loads(path.read_text())
     except tomllib.TOMLDecodeError as exc:
-        # A malformed config file otherwise tracebacks out of every command that
-        # reads config (run, bench, models list, config get/set).
+        # Report a usage error rather than a traceback from every command that reads config.
         raise UsageError(f"{path} is not valid TOML: {exc}") from exc
     for section, values in data.items():
         if not isinstance(values, dict):
@@ -95,10 +64,7 @@ def get(section: str, key: str) -> str | None:
 
 
 def _validate_config_key(section: str, key: str, value: str) -> None:
-    """The config surface is a closed set (D20 — preferences, never keys). Reject
-    an unknown section/key or an out-of-vocabulary value here, so `config set`
-    cannot silently poison every later run (`run.approval = yolo`) or write a key
-    that makes the file itself unparseable."""
+    """Reject an unknown section, key or value, so `config set` cannot break later runs."""
     providers = set(get_args(ProviderName))
     if section == "run":
         if key == "approval" and value not in APPROVAL_POLICIES:
@@ -137,12 +103,7 @@ def set_value(section: str, key: str, value: str) -> None:
 
 
 def _write_raw(data: dict[str, Any]) -> None:
-    # No TOML writer dependency (D1's runtime deps list is locked): the shape
-    # this file ever needs to produce is flat string key/values under
-    # `[section]` headers, so a hand-rolled serializer is simpler and more
-    # honest than adding a dependency for it. `json.dumps` gives correctly
-    # escaped TOML basic-string literals for the characters that matter here
-    # (quotes, backslashes) without reimplementing that escaping by hand.
+    # No TOML writer dependency: the file is flat string values, and `json.dumps` escapes them correctly.
     path = config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     lines: list[str] = []
@@ -162,11 +123,9 @@ def default_model(provider: ProviderName) -> str | None:
 
 
 def default_thinking(provider: ProviderName) -> ThinkingLevel:
-    """The configured default thinking level for a provider, or "off".
+    """The configured thinking level for a provider, or "off".
 
-    Raises `UsageError` on a stored value outside the shared vocabulary rather
-    than silently falling back to "off" — a config file with a typo in it
-    should not degrade quietly (D20's "loud, not silent" posture).
+    Raises `UsageError` on a stored value outside the shared vocabulary.
     """
     raw = get(provider, "thinking")
     if raw is None:
@@ -179,9 +138,7 @@ def default_thinking(provider: ProviderName) -> ThinkingLevel:
     return raw
 
 
-# Run-wide defaults live in their own `[run]` section rather than under a
-# provider: a spend ceiling and an approval policy are properties of how you
-# want runs to behave, not of who serves the model.
+# Spend ceiling and approval policy apply to a run whatever provider serves it.
 _RUN_SECTION = "run"
 
 
@@ -193,9 +150,7 @@ def default_run_model() -> str | None:
 def default_approval() -> ApprovalPolicy | None:
     """The configured default approval policy, or None if unset.
 
-    Loud on a bad value, like `default_thinking` — a typo in a config file
-    must not quietly hand a run a *more permissive* policy than intended.
-    That asymmetry is why this raises rather than falling back to "gated".
+    Raises on a bad value, so a typo cannot give a run a more permissive policy than intended.
     """
     raw = get(_RUN_SECTION, "approval")
     if raw is None:
@@ -209,12 +164,7 @@ def default_approval() -> ApprovalPolicy | None:
 
 
 def default_max_cost() -> float | None:
-    """The configured default spend ceiling in USD, or None if unset.
-
-    0 is a meaningful stored value (D19's "no ceiling"), so it is returned as
-    0.0 and must not be confused with None by callers — hence the explicit
-    Optional rather than a 0 sentinel.
-    """
+    """The configured default spend ceiling in USD, or None if unset. 0.0 means no ceiling."""
     raw = get(_RUN_SECTION, "max_cost")
     if raw is None:
         return None

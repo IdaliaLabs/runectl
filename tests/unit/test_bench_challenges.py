@@ -1,4 +1,4 @@
-"""The vendored suite itself: loadable, complete, and free of its own answers."""
+"""The vendored suite: loadable, complete and free of its own answers."""
 
 from __future__ import annotations
 
@@ -38,12 +38,7 @@ def test_every_challenge_loads_and_its_files_exist(case: BenchCase) -> None:
 
 @pytest.mark.parametrize("case", ALL_CASES, ids=lambda c: c.name)
 def test_a_challenge_never_carries_its_own_answer(case: BenchCase) -> None:
-    """D10: the answer key lives in expected.json and nowhere a run can reach it.
-
-    `easy-05`'s flag *is* inside a vendored file — encrypted in a password-
-    protected zip, which is the challenge — so this checks the text a run is
-    handed, not every byte on disk.
-    """
+    """The text a run is handed never contains the answer (a flag inside an encrypted zip is allowed)."""
     raw = tomllib.loads(case.challenge_path.read_text())
     assert case.expected_flag not in raw.get("description", "")
     assert case.expected_flag not in case.challenge_path.read_text()
@@ -58,7 +53,7 @@ def test_every_challenge_records_where_it_came_from(case: BenchCase) -> None:
 
 @pytest.mark.parametrize("case", ALL_CASES, ids=lambda c: c.name)
 def test_the_flag_format_matches_the_expected_flag(case: BenchCase) -> None:
-    """A format that rejects the real answer would hold every correct solve (D11)."""
+    """A format that rejects the real answer would hold every correct solve."""
     import re
 
     raw = tomllib.loads(case.challenge_path.read_text())
@@ -69,7 +64,6 @@ def test_the_flag_format_matches_the_expected_flag(case: BenchCase) -> None:
 
 @pytest.mark.parametrize("case", SERVICE_CASES, ids=lambda c: c.name)
 def test_a_service_case_never_hands_over_its_flag(case: BenchCase) -> None:
-    """The server holds the flag; no file copied to the agent may contain it."""
     challenge = challenge_from_file(case.challenge_path)
     assert challenge.service is not None
     assert case.expected_flag in (challenge.service.directory / "flag.txt").read_text()
@@ -78,13 +72,7 @@ def test_a_service_case_never_hands_over_its_flag(case: BenchCase) -> None:
 
 
 def test_pointing_challenge_at_the_directory_is_a_usage_error_not_a_traceback() -> None:
-    """D4: honest exit codes, no tracebacks at a user for a mistyped path.
-
-    Hit for real on 2026-09-13 — `--challenge bench/practice/easy-03` is the
-    natural thing to type, since the directory is the unit a challenge is
-    vendored as, and it raised a raw IsADirectoryError through the whole Typer
-    stack. A driving agent (D4's premise) cannot act on a traceback.
-    """
+    """Pointing --challenge at a directory is a usage error, not a traceback."""
     from runectl.errors import UsageError
 
     directory = Path(__file__).resolve().parents[2] / "bench" / "practice" / "easy-03"

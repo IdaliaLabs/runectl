@@ -1,9 +1,6 @@
-"""Real Docker sandbox: one container per run (D2).
+"""Docker sandbox: one container per run.
 
-Exercised against a live daemon since 2026-09-07 (STATUS "Live verification"):
-real containers build and run, triage and agent commands execute inside the
-amd64 arena, and the security posture below is applied and functional. Its
-isolation is asserted by configuration, not by adversarial testing (SECURITY.md).
+Isolation comes from configuration and has not been tested adversarially (see SECURITY.md).
 """
 
 from __future__ import annotations
@@ -63,15 +60,11 @@ class DockerSandbox:
         self._image = image
         self._network = network
         self._platform = platform
-        # Named after the run so a human can attach to it mid-run — the
-        # predecessor's `docker exec -it ctf-agent-<id> bash` workflow, which was
-        # actually used at competitions to take over from the agent.
+        # Named after the run so a user can attach to it mid-run.
         self._name = f"{CONTAINER_NAME_PREFIX}{run_id}" if run_id else None
         self._client_override = client
         self._client: docker.DockerClient | None = None
-        # The container user's uid/gid, learned in _verify_non_root and applied
-        # to files copied in so the agent (`ctf`) can read and chmod them rather
-        # than finding them root-owned. 1000 is the arena's `ctf` uid by default.
+        # The container user's uid/gid, applied to copied files so the agent can read and chmod them.
         self._uid = 1000
         self._gid = 1000
         self._container: Container | None = None
@@ -81,16 +74,14 @@ class DockerSandbox:
         return self._name
 
     def start(self) -> None:
-        # Deferred to start() rather than __init__: constructing a Sandbox must
-        # never itself touch the daemon, so daemon-unreachable is always a
-        # SandboxError a caller's try/except around start()/run() can catch —
-        # never a raw SDK exception from plain object construction.
+        # Connect in start(), so an unreachable daemon is a SandboxError rather than a raw SDK error from
+        # the constructor.
         try:
             self._client = self._client_override or docker.from_env()
             self._client.images.get(self._image)
         except ImageNotFound as exc:
             raise SandboxError(
-                f"arena image {self._image!r} not found — run `runectl arena build` first"
+                f"sandbox image {self._image!r} not found; run `runectl arena setup`"
             ) from exc
         except (APIError, DockerException) as exc:
             raise SandboxError(f"could not reach the Docker daemon: {exc}") from exc
@@ -122,18 +113,16 @@ class DockerSandbox:
             "mem_limit": SANDBOX_MEM_LIMIT,
             "nano_cpus": int(SANDBOX_CPUS * 1_000_000_000),
             "security_opt": ["no-new-privileges"],
-            "cap_drop": ["ALL"],  # non-root already; dropping caps costs nothing here
+            "cap_drop": ["ALL"],  # already non-root
             "privileged": False,
             "pids_limit": SANDBOX_PIDS_LIMIT,
             "environment": dict(SANDBOX_ENV),
         }
 
     def _start_service(self, service: ServiceSpec) -> str:
-        """Run the challenge's server in its own container; return the shared network.
+        """Run the challenge's server in its own container on an internal network, and return the network.
 
-        A second container is the point: the flag sits on the far side of a boundary
-        the agent has to attack through, instead of in a file it could `cat`.
-        ``--network none`` still means no route out, because the network is internal.
+        The flag stays behind a boundary the agent has to attack through, with no route out.
         """
         client = self._client
         if client is None:  # start() assigns it before calling this
@@ -187,14 +176,7 @@ class DockerSandbox:
         )
 
     def _verify_non_root(self) -> None:
-        """Refuse to run the agent as root inside the sandbox (D2 posture).
-
-        The posture used to rest entirely on the Dockerfile's `USER ctf`, which
-        stopped being a guarantee once `arena ensure --from-file` and
-        `--from-registry` let an arbitrary image become the arena. Root inside
-        the container plus a kernel escape is a materially worse position than
-        an unprivileged user, so this is checked rather than assumed.
-        """
+        """Refuse to run the agent as root, since `arena ensure` can install an arbitrary image."""
         probe = self._raw_exec("id -u; id -g", timeout_s=10)
         if not probe.ok:
             raise SandboxError(f"could not determine the sandbox user: {probe.stderr}")
@@ -207,16 +189,11 @@ class DockerSandbox:
             raise SandboxError(
                 f"the arena image {self._image!r} runs as root. runectl executes "
                 "model-authored code in this container and will not do so as root. "
-                "Add a non-root USER to the image (see arena/Dockerfile) and rebuild."
+                "Add a non-root USER to the image (see src/runectl/arena/Dockerfile) and rebuild."
             )
 
     def _remove_stale_namesake(self) -> None:
-        """Clear a leftover container of the same name (a previous crashed run).
-
-        Named containers make attaching possible, but they also make a name
-        collision possible; the predecessor removed the namesake before starting
-        for exactly this reason.
-        """
+        """Remove a leftover container of the same name from a crashed run."""
         if self._name is None or self._client is None:
             return
         try:
@@ -234,7 +211,7 @@ class DockerSandbox:
         return self._container
 
     def _raw_exec(self, script: str, *, timeout_s: int) -> ExecResult:
-        """Unwrapped exec, no live-log tee — used for internal setup/verification only."""
+        """Exec without the live-log tee, for setup and verification."""
         container = self._require_container()
         wrapped = f"timeout {timeout_s} bash -lc {shlex.quote(script)}"
         start = time.monotonic()
@@ -243,8 +220,7 @@ class DockerSandbox:
         except APIError as exc:
             raise SandboxError(f"exec failed: {exc}") from exc
         duration = time.monotonic() - start
-        # The installed stub doesn't model demux=True's (bytes|None, bytes|None) return;
-        # this is the documented shape for that mode (docker-py's exec_run docstring).
+        # The stub doesn't model demux=True's (bytes|None, bytes|None) return.
         output = cast("tuple[bytes | None, bytes | None]", result.output)
         stdout_raw, stderr_raw = output if output else (None, None)
         exit_code = result.exit_code
@@ -257,25 +233,17 @@ class DockerSandbox:
         )
 
     def exec(self, argv_or_script: str, *, timeout_s: int) -> ExecResult:
-        """Mirrors combined output to the live log via process substitution (D2 item 12)
-        while still returning stdout/stderr separately for the structured result."""
-        # `head -c CAP` bounds each stream before it reaches both the live log and
-        # the exec socket, so a runaway command can neither OOM the host reader nor
-        # fill the container disk; when head closes, the command takes SIGPIPE and
-        # stops. `timeout -k 5` escalates to SIGKILL if the command ignores the
-        # SIGTERM at the deadline.
+        """Run a command, returning stdout and stderr separately and mirroring both to the live log."""
+        # `head -c` caps each stream before the log and exec socket, so a runaway command cannot exhaust
+        # host memory or disk. `timeout -k 5` escalates to SIGKILL.
         cap = SANDBOX_OUTPUT_CAP_BYTES
-        # `stdbuf -o0`: head block-buffers into a pipe and only flushes at EOF, and
-        # a backgrounded child (`python3 -m http.server &`) holds the pipe open past
-        # the end of the command — so every byte the foreground part printed was lost.
+        # `stdbuf -o0`: a background child can hold the pipe open, and head would lose buffered output.
         inner = (
             f"{{ {argv_or_script}\n }} "
             f"1> >(stdbuf -o0 head -c {cap} | tee -a {SANDBOX_LIVE_LOG_PATH}) "
             f"2> >(stdbuf -o0 head -c {cap} | tee -a {SANDBOX_LIVE_LOG_PATH} >&2)"
         )
-        # `timeout` signals only its direct child, so a backgrounded process outlives
-        # the command. That is wanted: it is how the agent keeps a local copy of a
-        # service running between steps. The container's end is what stops it.
+        # `timeout` signals only its direct child, so background services survive between steps.
         wrapped = f"timeout -k 5 {timeout_s} bash -c {shlex.quote(inner)}"
         container = self._require_container()
         start = time.monotonic()
@@ -284,8 +252,7 @@ class DockerSandbox:
         except (DockerException, OSError, requests.RequestException) as exc:
             raise SandboxError(f"exec failed: {exc}") from exc
         duration = time.monotonic() - start
-        # The installed stub doesn't model demux=True's (bytes|None, bytes|None) return;
-        # this is the documented shape for that mode (docker-py's exec_run docstring).
+        # The stub doesn't model demux=True's (bytes|None, bytes|None) return.
         output = cast("tuple[bytes | None, bytes | None]", result.output)
         stdout_raw, stderr_raw = output if output else (None, None)
         stdout_bytes = stdout_raw or b""
@@ -301,8 +268,7 @@ class DockerSandbox:
         )
 
     def _own(self, info: tarfile.TarInfo) -> tarfile.TarInfo:
-        """Copy files in owned by the container user, not root/the host uid, so
-        the agent can read, chmod, and append to what it is given (D2)."""
+        """Copy files in owned by the container user, so the agent can read and modify them."""
         info.uid = self._uid
         info.gid = self._gid
         info.uname = ""
@@ -339,9 +305,7 @@ class DockerSandbox:
 
                     tar.add(file, arcname=file.name, filter=_own_input)
         except OSError as exc:
-            # A missing or unreadable --file / challenge `files` entry: a usage
-            # problem surfaced as a clean SandboxError, not a raw traceback after
-            # the container is already up.
+            # A missing or unreadable input file.
             raise SandboxError(f"could not read an input file to upload: {exc}") from exc
         try:
             ok = container.put_archive(SANDBOX_WORKDIR, tar_buf.getvalue())
@@ -360,9 +324,7 @@ class DockerSandbox:
 
     def stop(self) -> None:
         if self._container is not None:
-            # Best-effort: a remove() that raises (e.g. the daemon was restarted
-            # mid-run) must not replace the SandboxError the run is already
-            # unwinding with a raw docker/requests exception.
+            # Best effort: a failed remove() must not replace the error already unwinding.
             with contextlib.suppress(Exception):
                 self._container.remove(force=True)
             self._container = None

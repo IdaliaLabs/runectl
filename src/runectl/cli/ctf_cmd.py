@@ -21,7 +21,7 @@ from runectl.errors import UsageError
 app = typer.Typer(no_args_is_help=True, help="Work through the challenges on a CTFd scoreboard.")
 
 _URL = typer.Argument(..., help="The scoreboard, such as https://ctf.example.test")
-_TOKEN = typer.Option(None, "--token", help="CTFd access token [default: CTFD_TOKEN, else a prompt]")
+_TOKEN = typer.Option(None, "--token", help="CTFd access token (default: CTFD_TOKEN, else a prompt)")
 _INSECURE = typer.Option(False, "--insecure", help="Send the token over plain http to a public host")
 
 
@@ -103,11 +103,11 @@ def run_command(
     token: str | None = _TOKEN,
     insecure: bool = _INSECURE,
     model: list[str] = typer.Option(
-        [], "--model", "-m", help="Model to use; repeat to try several [default: from your keys]"
+        [], "--model", "-m", help="Model to use; repeat to try several (default: from your keys)"
     ),
     attempts: int = typer.Option(1, "--attempts", "-n", min=1, max=50, help="Tries per model"),
     parallel: int = typer.Option(2, "--parallel", "-p", min=1, max=16, help="Challenges at once"),
-    max_cost: float | None = typer.Option(None, "--max-cost", help="USD ceiling per attempt [default: 0.50]"),
+    max_cost: float | None = typer.Option(None, "--max-cost", help="USD ceiling per attempt (default: 0.50)"),
     only: list[str] = typer.Option([], "--only", help="Challenge id, name or category; repeatable"),
     skip: list[str] = typer.Option([], "--skip", help="Challenge id, name or category; repeatable"),
     submit: bool = typer.Option(False, "--submit", help="Send solved flags to the scoreboard"),

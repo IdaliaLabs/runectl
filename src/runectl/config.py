@@ -1,8 +1,6 @@
-"""Paths and tunable defaults (D3, D5, D12).
+"""Paths and tunable defaults.
 
-Every constant here is a *starting* value carried from the predecessor tool's practice or
-chosen for the skeleton, explicitly marked unmeasured (D16) — `runectl bench` (M8)
-is what tunes them, not this file.
+The tunable values are unmeasured starting points; `runectl bench` is the way to tune them.
 """
 
 from __future__ import annotations
@@ -10,7 +8,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-# D3 — trace/store home. Overridable for tests and multi-instance use.
+# Trace/store home; overridable for tests and multi-instance use.
 RUNECTL_HOME_ENV = "RUNECTL_HOME"
 RUNECTL_CONFIG_ENV = "RUNECTL_CONFIG_HOME"
 
@@ -39,62 +37,41 @@ def keys_file_path() -> Path:
     return runectl_config_dir() / "keys.json"
 
 
-# D3 — spill any event value over this to artifacts/, referenced by digest.
+# Event values larger than this are written to artifacts/ and referenced by digest.
 ARTIFACT_SPILL_THRESHOLD_BYTES = 8_000
 
-# D12 — one consistent, configurable context limit. No second dead constant.
-# Raised from 6,000 on 2026-12-30: a single disassembled function overran it, and
-# the model then saw 20 head lines and 20 tail lines of the thing it was reading.
+# Large enough that a single disassembled function is not cut down to its head and tail.
 DEFAULT_TOOL_OUTPUT_LIMIT = 12_000
 
-# D12 — history compaction trigger, in characters of history (amended 2026-12-30).
-# Roughly 50-60K tokens: under the smallest registered context window (128K) and
-# under the 100K-token prompt size where one provider's price goes up fivefold.
-# It replaced a 40-message count, which compacted a 20-step run that had used a
-# few thousand tokens and threw away its prompt cache each time.
+# History size, in characters, that triggers compaction. Roughly 50-60K tokens: under the smallest
+# registered context window and under the prompt size where one provider's price rises.
 DEFAULT_MAX_HISTORY_CHARS = 200_000
 
-# D19 — default hard spend ceiling for one run, in USD. A run stops cleanly the
-# moment the ledger crosses it. Chosen to be small enough that a runaway loop on
-# a prepaid balance is an annoyance rather than a disaster; override per run with
-# --max-cost, and set it to 0 to disable the ceiling entirely.
+# Default hard spend ceiling for one run, in USD. Override with --max-cost; 0 disables it.
 DEFAULT_MAX_COST_USD = 0.50
 
-# D5 — retry with exponential backoff + jitter on 429/5xx/timeouts.
+# Retries use exponential backoff with jitter on 429, 5xx and timeouts.
 DEFAULT_RETRY_ATTEMPTS = 4
 
-# D2 — sandbox resource posture, carried from the old system as a baseline.
+# Sandbox resource limits.
 SANDBOX_MEM_LIMIT = "2g"
 SANDBOX_CPUS = 2.0
-# Outside SANDBOX_WORKDIR on purpose (D15): `exec` tees every command's output
-# here, and `search_flag` greps SANDBOX_WORKDIR — a live log *inside* /ctf let
-# an earlier echoed guess resurface as fresh provenance. Still `tail -f`-able.
+# Outside SANDBOX_WORKDIR: `search_flag` greps that directory, and a log of command output inside it
+# would let an echoed guess reappear as fresh provenance.
 SANDBOX_LIVE_LOG_PATH = "/tmp/.agent_live.log"
-# D2 — cap per-stream captured output. `container.exec_run` reads the whole
-# stream into host memory with no bound, so a command emitting gigabytes
-# (`base64 /dev/urandom`, `yes`) would OOM the host from inside the sandbox.
+# Cap per captured stream: `container.exec_run` buffers the whole stream in host memory.
 SANDBOX_OUTPUT_CAP_BYTES = 1_000_000
 SANDBOX_WORKDIR = "/ctf"
 
-# The arena is pinned to x86-64 regardless of the host's own architecture.
-# CTF challenge binaries are overwhelmingly x86-64 ELF; on an arm64 host an
-# unpinned build produces an arm64 arena in which those binaries simply cannot
-# execute, and the failure looks like a broken challenge rather than a broken
-# arena. Docker emulates, which is slower but correct. Carried from the
-# predecessor, which passed platform="linux/amd64" explicitly.
+# CTF binaries are overwhelmingly x86-64, so the arena is built as x86-64 on any host (emulated on arm64).
 SANDBOX_PLATFORM = "linux/amd64"
 
-# The agent writes and runs its own code in here. mem/cpu caps bound resource
-# use but not process count, and a fork bomb in a challenge exploit script is a
-# realistic accident. Docker's default is unlimited.
+# Bounds process count, which the memory and CPU caps do not; Docker's default is unlimited.
 SANDBOX_PIDS_LIMIT = 512
 
-# Docker defaults to TERM=dumb, which makes pwntools emit a curses warning on
-# every import. That noise lands in tool output, gets summarized into context,
-# and is billed as tokens on every pwn step. Set at run time rather than in the
-# image so it also covers an arena loaded via `arena ensure --from-file`.
+# Docker's default TERM=dumb makes pwntools print a warning on every import, which costs tokens.
+# Set at run time so it also covers an arena loaded with `arena ensure --from-file`.
 SANDBOX_ENV: dict[str, str] = {"TERM": "xterm-256color"}
 
-# Container naming: predictable, so a human can attach to a live run
-# (`docker exec -it runectl-<run_id> bash`) the way the predecessor allowed.
+# Predictable names let a user attach to a live run with `docker exec -it runectl-<run_id> bash`.
 CONTAINER_NAME_PREFIX = "runectl-"

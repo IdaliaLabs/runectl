@@ -75,13 +75,13 @@ def bench_run(
     agree: int = typer.Option(1, "--agree", min=1, help="Attempts that must agree on a flag"),
     max_steps: int | None = typer.Option(None, "--max-steps"),
     max_cost: float | None = typer.Option(
-        None, "--max-cost", help="USD ceiling per run [config: run.max_cost]"
+        None, "--max-cost", help="USD ceiling per run (config: run.max_cost)"
     ),
     max_total_cost: float = typer.Option(
         0.0, "--max-total-cost", help="USD ceiling for the whole suite; 0 disables it"
     ),
     approval: str | None = typer.Option(
-        None, "--approval", help="gated | strict | auto [config: run.approval]"
+        None, "--approval", help="gated | strict | auto (config: run.approval)"
     ),
     thinking: str = typer.Option("off", "--thinking", help="off|low|medium|high|xhigh|max"),
     utility_model: str | None = typer.Option(None, "--utility-model"),

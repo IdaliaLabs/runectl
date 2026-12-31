@@ -1,9 +1,4 @@
-"""`runectl bench run` end to end, with the runs faked — zero daemon, zero spend.
-
-What's under test is the command's own contract: that it scores what the runs
-returned, keeps spending inside the suite ceiling, and fails the *command* when
-a false flag appears. The solving itself is tested elsewhere.
-"""
+"""`runectl bench run` with faked runs: scoring, the suite spend ceiling and the false-flag failure."""
 
 from __future__ import annotations
 
@@ -22,7 +17,7 @@ from runectl.loop.runner import RunOutcome
 runner = CliRunner()
 SUITE = "bench/practice"
 
-# The real flags, so a faked run can be made to "solve" a case.
+# The real flags, so a faked run can "solve" a case.
 EXPECTED = {
     path.parent.name: json.loads(path.read_text())["flag"]
     for path in Path(SUITE).glob("*/expected.json")
@@ -30,7 +25,7 @@ EXPECTED = {
 
 
 def _fake_runs(behavior: dict[str, tuple[str, str | None, float]]):
-    """Replace the real executor with one that returns scripted outcomes."""
+    """Replace the executor with one returning scripted outcomes."""
 
     def fake(challenge, request, **_):  # type: ignore[no-untyped-def]
         outcome, flag, cost = behavior.get(challenge.name, ("exhausted", None, 0.01))
@@ -101,9 +96,7 @@ def test_the_suite_ceiling_stops_it_partway(patched, tmp_path: Path) -> None:  #
 
 
 def test_an_invalid_key_aborts_the_whole_suite_cleanly(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A UsageError (invalid key / unknown model) is not challenge-specific, so
-    the bench exits 6 on the first one rather than scoring ten identical errors
-    or crashing with a traceback (the 2026-09-09 incident)."""
+    """A UsageError aborts the whole suite with exit 6 on the first challenge."""
     from runectl.errors import UsageError
 
     calls = {"n": 0}

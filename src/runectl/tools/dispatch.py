@@ -1,14 +1,7 @@
-"""Maps a tool call to a sandbox action (D7-4.4).
+"""Maps a tool call to a sandbox action.
 
-Handles the five tools that touch the sandbox: ``run_command``, ``run_gdb``,
-``write_file``, ``view_image``, ``search_flag``. ``submit_flag`` never reaches here — it is not
-a sandbox action, so the runner (loop/runner.py) intercepts it and hands it to
-``flags.judge``, the D15 subsystem, instead.
-
-Preflight stays thin on purpose: trim, reject empty, apply a
-timeout. No fat auto-install logic — tooling is the arena image's job
-(D2/`arena/Dockerfile`); a missing tool surfaces as a normal command failure,
-not something dispatch tries to silently self-heal.
+``submit_flag`` is handled by the runner, not here. A missing tool surfaces as a normal command
+failure; tooling belongs in the arena image.
 """
 
 from __future__ import annotations
@@ -26,8 +19,7 @@ from runectl.tools.results import ImagePart, ToolResult
 INVALID_ARGUMENTS = "_invalid_arguments"
 
 _DEFAULT_TIMEOUT_S = 30
-# 120 until 2026-12-30. Under amd64 emulation that was not enough to factor a
-# 60-digit semiprime or finish an angr search, which is what the flag is for.
+# Long enough for factoring or symbolic execution under amd64 emulation.
 _LONG_RUNNING_TIMEOUT_S = 600
 _GDB_TIMEOUT_S = 120
 _IMAGE_TIMEOUT_S = 60
@@ -195,11 +187,8 @@ class ToolDispatcher:
         pattern = str(arguments.get("flag_pattern", "")).strip()
         if not pattern:
             return _blocked("search_flag: empty flag_pattern")
-        # -r recursive, -n line numbers (provenance), -I skip binaries. NOT -o:
-        # only-matching would return the pattern (e.g. `picoCTF{`), never the flag
-        # that follows it. The whole matching line is kept and bounded to 300 chars.
-        # `.agent_live.log` is excluded (D15): `exec` mirrors every command's output
-        # there, so grepping it turns the agent's own earlier echo into a "sighting".
+        # -r recursive, -n line numbers, -I skip binaries. Not -o, which would return the pattern without
+        # the flag after it. The live log is excluded so the agent's own echo is not a sighting.
         command = (
             f"grep -rnIE --exclude=.agent_live.log {shlex.quote(pattern)} /ctf/ "
             "2>/dev/null | head -200 | cut -c1-300"

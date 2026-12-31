@@ -1,12 +1,7 @@
-"""The loop: decide -> one tool call -> observe (D6).
+"""The loop: decide, run one tool call, observe.
 
-Category-agnostic; every branch emits a trace event and the runner never
-prints (D4/D13 — only `cli/` renders). Two collaborators do the judging and
-never mutate state themselves: `progress.tracker` scores each step and blocks
-dead ideas (D8/D16), and `flags.judge` decides what a submitted flag is
-(D15/D11). The loop applies what they return, which is the whole reason a
-`submit_flag` has three outcomes here — solved, held for approval, or rejected
-back to the model as feedback.
+Every branch emits a trace event and nothing here prints. `progress.tracker` scores steps and
+`flags.judge` decides submitted flags; the loop applies what they return.
 """
 
 from __future__ import annotations
@@ -58,39 +53,25 @@ from runectl.trace.events import (
 )
 from runectl.trace.writer import TraceWriter
 
-# Output budget per reply, thinking included. 4,096 until 2026-12-30, which cut off
-# 7 of the 15 replies in one recorded `esrever` run and billed for all of them.
-# Kept under ~21K: above that one provider SDK refuses a non-streaming request (D5).
+# Output budget per reply, thinking included. Kept under ~21K: above that one provider SDK refuses a
+# non-streaming request.
 DEFAULT_MAX_TOKENS = 16_000
 
-# How each provider spells "the reply hit the output limit" and "the provider
-# declined to answer". OpenAI's Responses status is folded into these by its adapter.
+# Stop reasons meaning "hit the output limit" and "declined to answer"; adapters normalize to these.
 _CUT_OFF_REASONS = frozenset({"max_tokens", "MAX_TOKENS"})
 _REFUSAL_REASONS = frozenset({"refusal", "SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST"})
 
-# Replies in a row with no tool call before the run ends. A model that has stopped
-# acting does not start again: one recorded run spent 11 of 40 steps this way.
+# Replies in a row with no tool call before the run ends.
 _MAX_SILENT_REPLIES = 3
 
-# D20 — a display cap, independent of the writer's generic >8KB artifact spill
-# (trace/writer.py). That mechanism spills any oversized *string* to an
-# artifact file and replaces it in the JSON with an `{"$artifact": ...}` dict —
-# which is exactly what's already written for `tool.result.stdout`/`stderr`
-# today, both of which are declared as plain `str` fields on their payload
-# class. Re-reading such an event through `Event.payload()` (which
-# `model_validate`s the raw dict back against that `str`-typed field) would
-# raise a pydantic validation error, not silently succeed. `LlmThinking.text`
-# is capped here instead of relying on that path, so a long `xhigh`/`max`
-# thinking block can never produce an unreadable trace line.
+# Display cap for thinking text. Spilling it to an artifact would put a dict in a `str` field and
+# fail validation on read.
 _MAX_THINKING_CHARS = 8_000
 
 
 def _command_text(arguments: dict[str, object]) -> str:
-    """The part of a tool call that carries the *idea*, for classification.
-
-    `run_command` has `command`; `search_flag` has a pattern; `run_gdb` has a
-    binary plus a script. Falling back to the whole argument blob keeps every
-    tool classifiable rather than silently landing in `other`.
+    """The part of a tool call that carries the idea, for classification; the whole argument blob for
+    unknown tools.
     """
     for key in ("command", "flag_pattern", "binary_path", "filename"):
         value = arguments.get(key)
@@ -102,9 +83,7 @@ def _command_text(arguments: dict[str, object]) -> str:
     return " ".join(str(v) for v in arguments.values())
 
 def _combined_output(result: object) -> str:
-    """What the model sees from a tool result: stdout, then stderr, then a
-    nonzero-exit note. `stdout or stderr` dropped a traceback whenever a command
-    also printed anything to stdout, and never showed the exit code at all."""
+    """What the model sees from a tool result: stdout, stderr, and a note on a nonzero exit."""
     stdout = str(getattr(result, "stdout", "") or "")
     stderr = str(getattr(result, "stderr", "") or "")
     exit_code = getattr(result, "exit_code", None)
@@ -164,13 +143,10 @@ class RunOutcome:
     exit_code: int
     steps_used: int
     cost_usd: float
-    # D16: the progress ratio is the primary metric, so it has to reach run.json,
-    # not only the run.finished event.
+    # Copied into run.json as well as the run.finished event.
     progress_steps: int = 0
     blocked_steps: int = 0
-    # D20 — the *resolved* level (post-clamp), same rule as progress_steps
-    # above: it has to reach run.json, not only the run.started event, so a
-    # run's reasoning spend is discoverable without re-reading trace.jsonl.
+    # The resolved (post-clamp) level, copied into run.json.
     thinking_level: str = "off"
 
 
@@ -201,34 +177,24 @@ class Runner:
         self._sandbox = sandbox
         self._writer = writer
         self._max_tokens = max_tokens
-        # D20 — resolved once, here, so both `runectl run` and `runectl bench
-        # run` (which both build a `Runner` through the shared `execute_run`
-        # seam) get the same clamp behavior for free, with no CLI-layer
-        # duplication. `_thinking_requested` is kept only to report a clamp.
+        # Resolved here so `run` and `bench run` clamp alike. `_thinking_requested` only reports a clamp.
         self._thinking_requested = thinking
         self._thinking_level, self._thinking_clamped = resolve_thinking_level(model, thinking)
-        # D19 — 0 disables the ceiling; anything else stops the run cleanly the
-        # moment cumulative spend crosses it.
+        # 0 disables the ceiling.
         self._max_cost_usd = max_cost_usd
         self._triage_override = triage_override
         self._dispatcher = ToolDispatcher(sandbox, supports_images=model.supports_images)
         self._pictures: dict[int, ImagePart] = {}  # by observation seq
-        # D15: the false-flag subsystem. It gets the sandbox (to re-derive a
-        # cited command), the description (to spot a lure the author pasted in)
-        # and the flag format — and returns verdicts the loop applies (D6).
+        # The judge gets the sandbox (to re-derive), the description (to spot a lure)
+        # and the flag format.
         self._judge = FlagJudge(
             approval_policy=approval_policy,
             flag_format=challenge.flag_format,
             description=challenge.description,
             sandbox=sandbox,
         )
-        # D8: the four progress mechanisms. A plain collaborator (D6) — the loop
-        # applies what it returns; it never touches RunState itself.
         self._progress = ProgressTracker(category=category)
-        # A caller that wants utility/summarization calls costed alongside the
-        # main loop's (D5, D12) passes a ledger/context pre-wired to a
-        # utility-model summarizer (providers.base.make_utility_summarizer);
-        # otherwise each run gets its own plain ones.
+        # A caller passes a ledger and context to cost utility calls with the main loop's.
         self._ledger = ledger if ledger is not None else CostLedger()
         self._context = context if context is not None else ContextBuilder()
         self.state = RunState(
@@ -269,12 +235,8 @@ class Runner:
             )
         )
 
-        # A run must always end with a terminal event and an honest run.json (D3).
-        # The main provider call has its own ProviderError handling below; this
-        # outer guard catches everything else that can end a run mid-flight —
-        # triage/dispatch SandboxError, a billing/auth UsageError raised by an
-        # adapter, a ProviderError from the utility summarizer in maybe_compact —
-        # none of which reached a terminal event before.
+        # A run must always end with a terminal event and run.json; this catches everything the inner
+        # handlers do not.
         try:
             return self._execute(state, started)
         except RunectlError as exc:
@@ -306,10 +268,7 @@ class Runner:
                 self._writer.emit(ErrorEvent(step=None, kind="sandbox", message=str(exc), recoverable=False))
                 return self._finish(started, outcome="error", exit_code=4)
 
-        # Replay seam: triage's raw exec() calls aren't individually recorded in
-        # the trace (only the aggregated triage.result event is), so a replay
-        # run supplies that recorded result instead of re-running triage() live
-        # against ReplaySandbox — see sandbox/replay.py's docstring.
+        # Replay supplies the recorded triage result: triage's individual exec calls are not traced.
         triage_result = self._triage_override or run_triage(self._sandbox, state.category)
         self._writer.emit(triage_result)
 
@@ -346,11 +305,7 @@ class Runner:
             if self._stopped():
                 outcome, exit_code = "stopped", 130
                 break
-            # D19: stop before the next paid call once cumulative spend (main loop
-            # *and* utility summarizer) has crossed the ceiling. Checked at the top
-            # of the iteration, before `state.step` advances, so the previous
-            # completion was fully recorded and judged and the run reports the last
-            # step that actually ran rather than a phantom one.
+            # Stop before the next paid call once total spend, utility calls included, crosses the ceiling.
             if self._max_cost_usd > 0 and self._ledger.total_usd >= self._max_cost_usd:
                 state.cost_usd = self._ledger.total_usd
                 self._writer.emit(
@@ -361,8 +316,7 @@ class Runner:
                 outcome, exit_code = "exhausted", 3
                 break
             state.step = step
-            # D12: compaction is a context-pressure trigger, not a step counter —
-            # it runs before every request and no-ops until history is actually long.
+            # No-op until the history is large enough.
             state.history = self._context.maybe_compact(state.history)
             self._writer.emit(
                 LlmRequest(
@@ -405,11 +359,7 @@ class Runner:
                 )
             )
 
-            # D20 — emitted before llm.response so a live or replayed timeline
-            # shows the reasoning ahead of what it produced. Nothing is emitted
-            # when thinking wasn't requested or a provider returned no text for
-            # it (e.g. OpenAI's Chat Completions surface never does — see
-            # providers/openai.py) — an empty event would just be noise.
+            # Emitted before llm.response so a timeline shows reasoning first; skipped when there is no text.
             if completion.thinking_text:
                 thinking_text = completion.thinking_text
                 truncated = len(thinking_text) > _MAX_THINKING_CHARS
@@ -441,8 +391,7 @@ class Runner:
                 )
             )
             if completion.stop_reason in _REFUSAL_REASONS:
-                # Sending the same conversation again gets the same answer, and the
-                # old "respond with a tool call" nudge paid for it until the step limit.
+                # Sending the same conversation again gets the same answer, so the run does not nudge forever.
                 self._writer.emit(
                     ErrorEvent(
                         step=step,
@@ -485,9 +434,8 @@ class Runner:
                 continue
             silent_replies = 0
 
-            # D7: exactly one tool call is executed per step; extras are rejected
-            # (blocked) but still need a matching tool-result message so the next
-            # request stays valid for providers that require one per tool_use.
+            # One tool call per step. Extras are rejected but still get a result message, which some providers
+            # require for every call.
             primary, *extras = completion.tool_calls
             for extra in extras:
                 self._writer.emit(
@@ -511,18 +459,14 @@ class Runner:
                     outcome, exit_code = "solved", 0
                     break
                 if decision == "pending":
-                    # D11: a candidate that cleared the unconditional checks but
-                    # not the auto-finalize bar stops the run and exits 2, with
-                    # the candidate in the trace for `runectl flag approve`.
+                    # The candidate passed the unconditional checks but not the auto-finalize bar:
+                    # exit 2 and leave it for `runectl flag approve`.
                     outcome, exit_code = "candidate", 2
                     break
                 continue
 
-            # D8 mechanism 4: budgets block *before* execution. A blocked call
-            # costs no sandbox time and no further tokens on a dead idea.
-            # write_file is setup, not a solve attempt: budgeting it froze the
-            # write-then-run loop (the same filename is one hypothesis, so the
-            # third rewrite blocked), so it is exempt from budgets and scoring.
+            # Budgets block before execution. write_file is setup, not an attempt, so it is exempt
+            # from budgets and scoring.
             command_text = _command_text(primary.arguments)
             is_hypothesis = primary.name != "write_file"
             verdict = self._progress.check_budget(command_text) if is_hypothesis else None
@@ -531,9 +475,7 @@ class Runner:
                     BudgetBlocked(step=step, family=verdict.family, reason=verdict.reason)
                 )
                 state.blocked_steps += 1
-                # A blocked step is still a wasted step: it has to count toward
-                # the no-progress run or the forced shift can never fire once
-                # budgets start biting.
+                # A blocked step counts toward the no-progress run, or a forced shift could never fire.
                 self._progress.note_blocked(verdict.family, verdict.reason, step=step)
                 state.history.append(
                     Message(
@@ -567,10 +509,8 @@ class Runner:
                     seq=observation_seq,
                     stdout=result.stdout,
                     stderr=result.stderr,
-                    # Kept so the judge can tell a discovery from the agent
-                    # echoing its own guess back (D15 §1).
-                    # ensure_ascii=False so a non-ASCII payload the agent typed into a
-                    # command stays literal for the judge's anti-echo substring check (D15).
+                    # Kept so the judge can tell a discovery from an echo. ensure_ascii=False keeps non-ASCII
+                    # literals matchable.
                     command=json.dumps(
                         primary.arguments, sort_keys=True, default=str, ensure_ascii=False
                     ),
@@ -583,9 +523,7 @@ class Runner:
                 self._context.render_tool_output(combined_output, step=step)
                 or "(no output, exit code 0)"
             )
-            # D15 §1 requires the agent to cite where it saw a flag. It can only
-            # do that if it can see the seq numbers, so every tool result carries
-            # its own — this header is the provenance vocabulary.
+            # Every result carries its seq number, which the model cites as provenance.
             state.history.append(
                 Message(
                     role="tool",
@@ -596,10 +534,8 @@ class Runner:
                 )
             )
 
-            # D8 mechanisms 1-3: classify, fingerprint, score. "Progress" means
-            # new information, not a zero exit code (D16). write_file is not scored
-            # (see above): a neutral event keeps the "one progress.scored per tool
-            # call" invariant without feeding the no-progress counters.
+            # Progress means new information, not a zero exit code. write_file emits a neutral event: one
+            # progress.scored per tool call.
             if is_hypothesis:
                 assessment = self._progress.record(
                     command_text, combined_output, ok=result.ok, step=step
@@ -634,9 +570,8 @@ class Runner:
         return self._finish(started, outcome=outcome, exit_code=exit_code)
 
     def _handle_submit_flag(self, step: int, call: ToolCallRequest, state: RunState) -> Decision:
-        """Run the D15 pipeline over one candidate and apply what it returns."""
-        # Strip once here so trailing whitespace (a stray newline off a shell) is
-        # not carried into the trace or compared literally by the bench (D15).
+        """Judge one candidate flag and apply the verdict."""
+        # Strip so a stray shell newline is not stored or compared.
         flag = str(call.arguments.get("flag", "")).strip()
         how_found = str(call.arguments.get("how_found", ""))
         provenance = str(call.arguments.get("provenance", ""))
@@ -659,10 +594,7 @@ class Runner:
         self._writer.emit(
             FlagCandidate(step=step, flag=flag, how_found=how_found, provenance_seq=verdict.provenance_seq)
         )
-        # D15 mechanism 2 runs a command in the sandbox. Recording it is what
-        # keeps the trace complete — and, because `ReplaySandbox` serves
-        # recorded exec results strictly in order, it is also what stops a
-        # replay from feeding this call the *next* tool call's output.
+        # Recorded because ReplaySandbox serves exec results in order.
         if verdict.rederivation is not None:
             rederived = verdict.rederivation
             self._writer.emit(
@@ -683,8 +615,7 @@ class Runner:
             FlagDecision(step=step, flag=flag, decision=verdict.decision, reason=verdict.reason)
         )
         if verdict.decision == "rejected":
-            # Feedback, not failure: the run continues and the agent gets to
-            # act on why (D15 §5 — no flag beats a wrong one).
+            # A rejection is feedback: the run continues.
             state.history.append(
                 Message(
                     role="tool", tool_call_id=call.id, tool_name=call.name,
@@ -711,16 +642,13 @@ class Runner:
                     )
                 )
                 return "rejected"
-        # Both `finalized` and `pending` record the flag: a pending candidate is
-        # the run's answer, it just is not one the tool will claim unattended.
+        # A pending candidate is also recorded as the run's flag.
         state.flag = flag
         return final
 
     def _read_again(self, step: int, seq: int | None, state: RunState) -> None:
-        """Have a flag seen in a picture read a second time by a call that knows nothing else.
-
-        A picture leaves no text for the judge to find, and the model that wants the flag
-        accepted is not a witness for what it saw.
+        """Have a flag seen in a picture read again by a call that knows nothing else, since a picture leaves
+        no text to check.
         """
         picture = self._pictures.pop(seq, None) if seq is not None else None
         if picture is None or seq is None:

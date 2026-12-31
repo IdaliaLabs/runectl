@@ -1,18 +1,6 @@
-"""A replay must reproduce the run's *outcome*, not only its tool-call sequence.
+"""A replay must reproduce the run's outcome, not only its tool-call sequence.
 
-The regression this file exists for (found 2026-09-09, fixed 2026-09-10): the
-D15 judge re-derives a cited command by calling ``Sandbox.exec`` directly, which
-emitted no trace event. ``ReplaySandbox`` serves recorded exec results strictly
-in order, so that unrecorded call silently consumed the *next* tool call's
-output and shifted everything after it. The replayed run therefore issued an
-identical tool-call sequence — which is all ``replay --check`` compared — while
-quietly downgrading `solved` to `candidate`.
-
-`test_walking_skeleton.py` already recorded and replayed a run that re-derives,
-and passed throughout, because it asserted the sequence and never the outcome.
-That is the gap these tests close.
-
-Zero spend, no daemon: `ScriptedProvider` + `StubSandbox` throughout.
+The judge's re-derivation calls ``Sandbox.exec`` directly, so it must be traced and replayed.
 """
 
 from __future__ import annotations
@@ -44,9 +32,7 @@ _BLOB = "ZmxhZ3tyZV9kZXJpdmVkX25vdF9ndWVzc2VkfQ=="
 _DECODE = f"echo {_BLOB} | base64 -d"
 _OBSERVATION_SEQ = re.compile(r"\[observation seq=(\d+)\]")
 
-# The command the judge re-runs is the one the agent cited, so it is already in
-# the stub's table. What matters for the regression is that a *second* exec
-# happens at all, after the last tool call.
+# The judge re-runs the cited command, so a second exec happens after the last tool call.
 _SANDBOX_COMMANDS = {
     "ls -la /ctf/": ok("total 8\n-rw-r--r-- 1 ctf ctf 40 Jan  1 00:00 chal.txt"),
     "file /ctf/* 2>/dev/null": ok("/ctf/chal.txt: ASCII text"),
@@ -68,9 +54,7 @@ def _stub_sandbox() -> StubSandbox:
 
 
 def _completions() -> list[Step]:
-    """Two independent routes to the same string, then a cited submission —
-    the shape a `gated` run needs to auto-finalize, which is what makes the
-    judge reach its re-derivation at all."""
+    """Two independent routes to the same string, then a cited submission."""
 
     def _call(step: int, name: str, arguments: dict[str, object]) -> Completion:
         return Completion(
@@ -88,8 +72,7 @@ def _completions() -> list[Step]:
 
 
 def _submit_citing_the_decode(messages: Sequence[Message]) -> Completion:
-    """Provenance must be a real seq the agent read off a tool result (D15 §1),
-    so this step is a callable: it cites whatever seq the decode landed at."""
+    """Cites whatever seq the decode landed at."""
     seq = ""
     for message in reversed(messages):
         match = _OBSERVATION_SEQ.search(message.content)
@@ -159,8 +142,6 @@ def _solve(store: Store, *, record: bool) -> tuple[str, object]:
 
 
 def test_the_judges_rederivation_is_recorded_in_the_trace(runectl_home: Path) -> None:
-    """The trace was incomplete without this: a command ran in the sandbox and
-    left no record. That is the defect; the replay desync was its symptom."""
     store = Store()
     run_id, outcome = _solve(store, record=False)
     assert outcome.outcome == "solved"
@@ -177,8 +158,7 @@ def test_the_judges_rederivation_is_recorded_in_the_trace(runectl_home: Path) ->
 
 
 def test_rederivation_takes_its_place_in_the_replay_queue(runectl_home: Path) -> None:
-    """The queue is positional, so ordering is the whole point: the
-    re-derivation must sit *after* the tool call it re-runs, not be absent."""
+    """The re-derivation must sit after the tool call it re-runs."""
     store = Store()
     run_id, _ = _solve(store, record=False)
     trace, artifacts = store.trace_path(run_id), store.artifacts_dir(run_id)
@@ -197,14 +177,11 @@ def test_rederivation_takes_its_place_in_the_replay_queue(runectl_home: Path) ->
 
     queue = exec_results_from_trace(trace, artifacts)
     assert len(queue) == len(kinds)
-    # The final queue entry is the re-derivation, and it carries the flag —
-    # which is what lets a replayed judge reach the same verdict.
+    # The final queue entry is the re-derivation and carries the flag.
     assert FLAG in queue[-1].stdout
 
 
 def test_replay_reproduces_the_outcome_not_just_the_sequence(runectl_home: Path) -> None:
-    """The regression gate. Before the fix this run replayed as `candidate`
-    while `--check` still reported OK, because only the sequence was compared."""
     store = Store()
     run_id, outcome = _solve(store, record=True)
     assert outcome.outcome == "solved"
@@ -231,10 +208,7 @@ def test_replay_reproduces_the_outcome_not_just_the_sequence(runectl_home: Path)
 def test_rederivation_event_survives_a_write_read_round_trip(
     runectl_home: Path, errored: bool
 ) -> None:
-    """Registration in `_ALL_PAYLOADS` is the step whose omission is silent:
-    `TraceReader`'s torn-tail tolerance swallows the ValidationError, so an
-    unregistered payload simply vanishes. It ate every `llm.thinking` event
-    once already (M9)."""
+    """An unregistered payload would be silently dropped by the reader."""
     store = Store()
     run_id, writer = store.new_run(
         challenge_name="c", category="misc", model="claude-sonnet-5",
@@ -256,8 +230,7 @@ def test_rederivation_event_survives_a_write_read_round_trip(
     assert payload.errored is errored
     assert payload.source_seq == 7
 
-    # An errored re-derivation still occupies a queue slot, or the cursor
-    # desyncs exactly as it did before the fix.
+    # An errored re-derivation still occupies a queue slot.
     queue = exec_results_from_trace(store.trace_path(run_id), store.artifacts_dir(run_id))
     assert len(queue) == 1
     assert queue[0].ok is not errored

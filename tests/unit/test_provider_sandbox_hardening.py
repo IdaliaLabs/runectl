@@ -1,10 +1,5 @@
-"""Provider- and sandbox-hardening behaviors: billing-vs-transient error
-classification, canonical-message translation edge cases (empty turns,
-thinking-block replay order), network-flag validation, API-key resolution
-precedence, the retired-model guard on `execute_run`, arena fingerprinting
-for a missing context dir, and secret-shaped-string redaction.
-
-Written from the spec/interfaces only — the modules under test were not read.
+"""Provider and sandbox hardening: billing classification, message translation edge cases, network
+validation, key resolution, retired models and secret redaction.
 """
 
 from __future__ import annotations
@@ -23,7 +18,6 @@ from runectl.providers.google import _to_google_contents
 from runectl.providers.keys import resolve_key
 from runectl.providers.openai import _to_responses_input
 from runectl.providers.registry import MODEL_REGISTRY
-from runectl.sandbox.arena_build import ArenaStatus, arena_fingerprint
 from runectl.user_config import _KEY_SHAPED
 
 # ---------------------------------------------------------------------------
@@ -214,22 +208,6 @@ def test_execute_run_rejects_a_retired_utility_model(
             _challenge(),
             RunRequest(model=_working_model_id(), utility_model=_retired_model_id()),
         )
-
-
-# ---------------------------------------------------------------------------
-# 7. Arena fingerprint/status for a missing context dir and an unknown
-#    expected fingerprint.
-# ---------------------------------------------------------------------------
-
-
-def test_arena_fingerprint_of_a_nonexistent_dir_is_none() -> None:
-    assert arena_fingerprint(Path("/no/such/dir")) is None
-
-
-def test_arena_status_with_unknown_expected_fingerprint_is_present_not_stale() -> None:
-    status = ArenaStatus(tag="x", image_id="abc", built_fingerprint=None, expected_fingerprint=None)
-    assert status.present is True
-    assert status.stale is False
 
 
 # ---------------------------------------------------------------------------

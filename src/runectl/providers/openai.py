@@ -1,27 +1,7 @@
-"""OpenAI adapter (D5), on the Responses API (`v1/responses`).
+"""OpenAI adapter on the Responses API, which allows function tools with reasoning on all models.
 
-Moved off Chat Completions on 2026-09-16. Chat Completions refused function
-tools on four models (`gpt-6-astra`, the `gpt-5.6` family) at every reasoning
-setting, and never returned reasoning content, so `Completion.thinking_text` was
-always empty there (STATUS 2026-09-13). Responses lifts the tools restriction
-and returns reasoning as first-class output items, which round-trip on the next
-turn — the OpenAI shape of D20's "thinking state must round-trip per each
-provider's contract", the same rule Anthropic's thinking blocks and Google's
-`thought_signature` already follow.
-
-Statelessness (`store=false`): runectl owns the conversation, so every request
-replays the whole history — including the reasoning and function-call items from
-earlier turns, carried on the assistant `Message`'s `thinking_blocks`/`tool_calls`
-and emitted back ahead of the next user turn. `include=["reasoning.encrypted_content"]`
-asks the API for the reasoning blob needed to replay faithfully.
-
-Effort: `reasoning.effort` takes the shared level. "off" reaching this adapter
-means the registry says the model can be stopped (`thinking_off_supported`) — it
-is sent as `effort:"none"`; a model that thinks regardless never sees "off"
-(`resolve_thinking_level` clamped it up and recorded the clamp). No OpenAI model
-accepts `max`; the registry caps each row (live-probed, not read from docs).
-`reasoning.summary` is requested for readable thinking text and dropped on the
-one 400 that means the organization is unverified for summaries.
+Requests use `store=false`, so reasoning items are replayed from `thinking_blocks`. "off" is sent
+as `effort:"none"`; `reasoning.summary` is dropped if the organization is unverified.
 """
 
 from __future__ import annotations
@@ -52,8 +32,7 @@ _TRANSIENT_ERRORS: tuple[type[Exception], ...] = (
 )
 
 
-# Fields a reasoning item carries on *output* that the API rejects on *input*.
-# Found live 2026-09-16: replaying `status` gave `Unknown parameter input[N].status`.
+# Output-only fields of a reasoning item that the API rejects on input.
 _REASONING_OUTPUT_ONLY = frozenset({"status"})
 
 
@@ -73,10 +52,7 @@ def _with_images(message: Message) -> str | list[dict[str, str]]:
 def _to_responses_input(messages: Sequence[Message]) -> list[dict[str, Any]]:
     """Canonical messages as Responses `input` items (system goes to `instructions`).
 
-    An assistant turn replays its reasoning items first, then any text, then its
-    function calls — the order the API returned them and requires back. A wholly
-    empty assistant turn contributes nothing, which is the empty-turn skip other
-    adapters make explicit.
+    An assistant turn replays reasoning, then text, then function calls, the order the API requires.
     """
     items: list[dict[str, Any]] = []
     for message in messages:
@@ -109,12 +85,7 @@ def _to_responses_input(messages: Sequence[Message]) -> list[dict[str, Any]]:
 
 
 def _usage(usage: Any) -> Usage:
-    """Split Responses usage into cached / uncached / reasoning halves (D18).
-
-    `input_tokens` is the whole prompt, cached included; `input_tokens_details`
-    carries `cached_tokens` (read) and `cache_write_tokens`. `output_tokens`
-    already includes reasoning tokens, so it is not adjusted.
-    """
+    """Split Responses usage into cached and uncached input. `output_tokens` already includes reasoning."""
     if usage is None:
         return Usage(input_tokens=0, output_tokens=0)
     details = getattr(usage, "input_tokens_details", None)
@@ -159,11 +130,10 @@ class OpenAIProvider:
         thinking_off_supported: bool = True,
     ) -> None:
         self._model_id = model_id
-        # max_retries=0: runectl owns retry (D5); the SDK default of 2 would nest.
+        # max_retries=0: runectl owns retries; the SDK's own would nest.
         self._client = client or openai.OpenAI(api_key=api_key, max_retries=0)
         self._supports_thinking = supports_thinking
-        # Whether this model accepts `effort:"none"` at all — NOT the same fact as
-        # supports_thinking (the gpt-5 family thinks but refuses "none").
+        # Not the same as supports_thinking: the gpt-5 family thinks but refuses "none".
         self._thinking_off_supported = thinking_off_supported
 
     def _reasoning(self, thinking: ThinkingLevel) -> dict[str, Any] | None:
@@ -236,8 +206,7 @@ class OpenAIProvider:
                     ToolCallRequest(id=item.call_id, name=item.name, arguments=arguments)
                 )
             elif kind == "reasoning":
-                # Round-tripped verbatim on the next turn (see _to_responses_input);
-                # the summary, when present, is the readable reasoning text.
+                # Replayed verbatim next turn; the summary is the readable reasoning text.
                 thinking_blocks.append(item.model_dump())
                 for summary in getattr(item, "summary", None) or []:
                     if getattr(summary, "text", None):

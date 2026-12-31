@@ -1,4 +1,4 @@
-"""D8: the four progress mechanisms. No model, no sandbox, no spend."""
+"""The four progress mechanisms, with no model or sandbox."""
 
 from __future__ import annotations
 
@@ -22,7 +22,6 @@ def test_commands_classify_into_hypothesis_classes() -> None:
 
 
 def test_a_category_can_claim_a_command_the_defaults_would_generalise() -> None:
-    """Overrides win, so a category can sharpen the shared set (D8)."""
     assert classify("python3 solve.py", overrides={"rsa": r"solve\.py"}) == "rsa"
 
 
@@ -88,7 +87,6 @@ def test_retrying_the_same_idea_gets_blocked() -> None:
 
 
 def test_a_whole_tactic_family_gets_blocked_even_with_varied_commands() -> None:
-    """Four different fuzzers that each find nothing is still one failed idea."""
     ledger = BudgetLedger(per_hypothesis=99, per_family=3)
 
     for tool in ("ffuf -u a", "gobuster dir -u b", "wfuzz -u c"):
@@ -162,8 +160,6 @@ def test_consecutive_errors_also_force_a_shift() -> None:
 
 
 def test_blocked_steps_count_toward_the_forced_shift() -> None:
-    """Regression: without this the counter freezes exactly when budgets bite,
-    so the agent could hammer a blocked idea forever without being redirected."""
     category = load_category("web")
     tracker = ProgressTracker(category=category)
 
@@ -177,13 +173,7 @@ def test_blocked_steps_count_toward_the_forced_shift() -> None:
 
 
 def test_a_bare_epoch_timestamp_does_not_make_a_repeat_look_new() -> None:
-    """Regression, from run 20260908-160323-444a1e (bench/results/README.md).
-
-    The agent had a correct-looking flag rejected three times, then re-ran the
-    same solver with a raw `time.time()` printed above it. That changed the
-    fingerprint, which is what let a repeat count as a second independent
-    observation and finalized a wrong flag.
-    """
+    """Printing the time must not make a repeat count as a new observation."""
     from runectl.progress.fingerprint import fingerprint
 
     plain = "csictf{683435743464}"

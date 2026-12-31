@@ -1,4 +1,4 @@
-"""D19: a run stops itself at the spend ceiling rather than draining a balance."""
+"""A run stops itself at the spend ceiling."""
 
 from __future__ import annotations
 

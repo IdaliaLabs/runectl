@@ -1,8 +1,4 @@
-"""D18/D19: cache-aware cost accounting, and the hard spend ceiling.
-
-These matter because the tool is used against a prepaid balance — a ledger that
-misprices cached tokens or a loop with no ceiling both spend real money.
-"""
+"""Cache-aware cost accounting and the hard spend ceiling."""
 
 from __future__ import annotations
 
@@ -30,7 +26,6 @@ def test_cache_writes_cost_a_quarter_more() -> None:
 
 
 def test_registry_pricing_matches_the_published_rates() -> None:
-    """Guards the 2026-09-07 correction: these were 3x too high for Opus."""
     opus = resolve_model("claude-opus-5")
     sonnet = resolve_model("claude-sonnet-5")
 

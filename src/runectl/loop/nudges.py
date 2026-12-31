@@ -1,10 +1,4 @@
-"""Earned nudges as pure functions.
-
-Carried from the predecessor tool's proven anti-failure patches, re-expressed
-as pure functions instead of branches scattered through the
-loop, so each is unit-testable with no model
-and no sandbox.
-"""
+"""Anti-failure nudges as pure functions, testable without a model or sandbox."""
 
 from __future__ import annotations
 

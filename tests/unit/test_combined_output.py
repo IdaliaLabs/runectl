@@ -1,7 +1,4 @@
-
-
 def test_combined_output_shows_stderr_and_exit_code() -> None:
-    """The model sees stdout AND stderr and a nonzero exit note, not stdout-or-stderr."""
     from runectl.loop.runner import _combined_output
     from runectl.sandbox.base import ExecResult
 

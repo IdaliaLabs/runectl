@@ -1,5 +1,4 @@
-"""D5/D12: utility calls (context summarization) are provider-agnostic and
-land in the same cost ledger as the main loop's calls — never untracked."""
+"""Utility calls are costed in the same ledger as the main loop's."""
 
 from __future__ import annotations
 
@@ -34,8 +33,7 @@ def test_utility_summarizer_costs_land_in_shared_ledger() -> None:
 
 
 def test_oversized_output_is_cut_without_calling_a_model() -> None:
-    """A paraphrased disassembly is useless to a solver, so the cut is verbatim
-    text and never costs a call."""
+    """Oversized output is cut verbatim, without a model call."""
     calls: list[str] = []
 
     def fake_summarize(text: str) -> str:

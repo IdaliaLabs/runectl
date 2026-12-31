@@ -186,18 +186,8 @@ def _name_from(description: str) -> str:
 
 
 def challenge_from_file(path: Path) -> Challenge:
-    """Load a challenge TOML, resolving its `files` relative to the TOML itself.
-
-    Not relative to the working directory: a challenge directory is a unit that
-    gets moved and vendored as a whole, and `runectl run --challenge
-    bench/practice/easy-03/chal.toml` from the repo root has to find
-    `easy-03/files/enc.txt` — not `./files/enc.txt`. Absolute paths are left
-    alone so a one-off challenge can still point anywhere.
-    """
-    # D4: a mistyped path is a usage error with an actionable message, not a
-    # traceback. Pointing --challenge at the challenge *directory* is the
-    # obvious slip (the directory is the unit you think in), and it used to
-    # raise a raw IsADirectoryError through the whole Typer stack.
+    """Load a challenge TOML, resolving its relative `files` against the TOML's own directory."""
+    # Pointing at the challenge directory is a common slip; report it as a usage error.
     if path.is_dir():
         candidate = path / "chal.toml"
         hint = f" — did you mean {candidate}?" if candidate.is_file() else ""
@@ -228,11 +218,8 @@ def challenge_from_file(path: Path) -> Challenge:
 
 
 def _inside(base: Path, entry: str) -> Path:
-    """Resolve a path from a challenge TOML, refusing one that leaves the directory.
-
-    A challenge directory is a self-contained unit; an entry that is absolute or
-    climbs out of it (`../../etc/passwd`) is either a mistake or an attempt to pull
-    host data into a bridge-networked container.
+    """Resolve a path from a challenge TOML, refusing one that leaves the directory, so host files
+    cannot be copied into a networked container.
     """
     if Path(entry).is_absolute():
         raise UsageError(
@@ -281,11 +268,9 @@ _CONNECT_CUE = re.compile(
 
 
 def needs_network(challenge: Challenge, default: str) -> bool:
-    """Does the description name a remote target the category's default cannot reach?
+    """Whether the description names a remote target.
 
-    `crypto` and `misc` run offline by default, so a remote oracle used to fail every
-    connection with nothing saying why. This picks the network mode and nothing else:
-    triage still never sees the description (D10).
+    Selects the network mode only: `crypto` and `misc` run offline by default.
     """
     text = challenge.description
     named = _NETCAT.search(text) or (_ADDRESS.search(text) and _CONNECT_CUE.search(text))

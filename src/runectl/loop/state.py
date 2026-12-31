@@ -1,11 +1,6 @@
-"""One explicit run state, no mixins (D6).
+"""The one mutable run state, owned by the loop.
 
-The predecessor's coupling failure was ~30 instance attributes shared
-implicitly across six mixins in the predecessor tool. Here there is exactly
-one ``RunState``, owned by the loop; collaborators (:mod:`~runectl.tools.dispatch`,
-:mod:`~runectl.flags.judge`, :mod:`~runectl.loop.context`) are plain objects
-that take what they need and return values the loop applies — none of them
-mutate ``RunState`` directly.
+Collaborators take what they need and return values the loop applies; none mutate ``RunState``.
 """
 
 from __future__ import annotations
@@ -49,9 +44,7 @@ class RunState:
 
     step: int = 0
     cost_usd: float = 0.0
-    # D16's primary metric: the progress *ratio*, not the step count. Fed by
-    # `progress.tracker`, reported in `run.json`, and what `runectl bench`
-    # optimizes toward.
+    # Steps that found something new; reported in `run.json` and used by `runectl bench`.
     progress_steps: int = 0
     blocked_steps: int = 0
 

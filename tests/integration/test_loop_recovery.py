@@ -137,8 +137,7 @@ def test_a_slow_solver_is_rederived_with_the_time_it_needed() -> None:
 
 
 def test_citing_a_retyped_copy_falls_back_to_the_first_clean_sighting() -> None:
-    """A correct flag was rejected because the model had since typed its value into
-    a check and cited that output instead of the solver's."""
+    """A correct flag is not rejected for citing output produced after the model retyped its value."""
     flag = "flag{decoded_value}"
     solver = ToolObservation(
         seq=10, stdout=flag, stderr="", command="python3 solve.py", shell_command="python3 solve.py"
@@ -157,7 +156,7 @@ def test_citing_a_retyped_copy_falls_back_to_the_first_clean_sighting() -> None:
     assert alone.decision == "rejected"
 
 
-# --- budgets: the blocks that recorded runs show were wrong ---------------------
+# --- budget blocks -------------------------------------------------------------
 
 
 def test_writing_a_script_is_not_a_miss() -> None:

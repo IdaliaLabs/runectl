@@ -1,12 +1,7 @@
-"""Context management: summarize, don't truncate; one limit (D12).
+"""Context management: oversized tool output is cut deterministically and history is summarized.
 
-History size is measured in characters, a stand-in for a per-provider token
-count. Oversized tool output is cut deterministically (head, salient lines,
-tail) and the model is told how to read the rest. Only history compaction calls
-a model, through an injected callback, so this module stays provider-agnostic
-and testable without one; the runner supplies a callback that goes through the
-standard `providers.base.complete_with_retry` path so every summarization call
-is costed like any other (D5, D12).
+Sizes are in characters. The summarizer is an injected callback, so this module is
+provider-agnostic.
 """
 
 from __future__ import annotations
@@ -26,9 +21,7 @@ _SALIENT_PATTERN = re.compile(
     r"[A-Za-z0-9+/]{20,}={0,2}"
 )
 
-# Shorter output is always shown again. The back-reference is as long as the text it
-# replaces, and "identical to output already seen" in place of "wrote solve.py" or an
-# empty result sent recorded runs off to find out whether the command had worked.
+# Shorter output is always shown again: a back-reference is no shorter and can read as a failed command.
 _DEDUPE_MIN_CHARS = 500
 
 BASE_RULES = """\
@@ -74,19 +67,16 @@ Working in the sandbox:
 
 
 def build_system_prompt(category: Category) -> str:
-    """The cacheable static prefix (D5 prompt caching lands on this string unchanged
-    across steps; D12's "one static prefix" is this function, not a per-step rebuild)."""
+    """The static system prompt, identical across steps so provider prompt caching applies."""
     installed = ", ".join(category.required_tools)
     tools = f"Installed for this category: {installed}.\n" if installed else ""
     return f"{BASE_RULES}{tools}\nCATEGORY: {category.name}\n{category.brief}\n\n{category.playbook}"
 
 
 def summarize_tool_output(text: str, *, limit: int = DEFAULT_TOOL_OUTPUT_LIMIT) -> str:
-    """Head, salient lines from the middle, tail — together about ``limit`` chars.
+    """Head, salient middle lines and tail, about ``limit`` characters.
 
-    Deterministic on purpose (D12, amended 2026-12-30): this used to fall back to
-    a utility model, which paraphrased disassembly and hex into prose the solver
-    could not work from.
+    No model is used: a paraphrase of disassembly or hex is useless to the solver.
     """
     if len(text) <= limit:
         return text
@@ -104,8 +94,7 @@ def summarize_tool_output(text: str, *, limit: int = DEFAULT_TOOL_OUTPUT_LIMIT) 
 
 @dataclass
 class ContextBuilder:
-    """Dedupes identical tool output by digest, applies the one
-    context limit (D12), and owns history compaction."""
+    """Dedupes identical tool output by digest, applies the output limit, and compacts history."""
 
     limit: int = DEFAULT_TOOL_OUTPUT_LIMIT
     max_chars: int = DEFAULT_MAX_HISTORY_CHARS
@@ -139,19 +128,13 @@ class ContextBuilder:
             summary = self.llm_summarize(rendered)
             if summary.strip():
                 return summary
-            # The utility model returned nothing (e.g. its own reasoning consumed
-            # the token budget). Fall through to the deterministic extractive path
-            # rather than dropping the older context (D12 promises never to drop).
-        # No utility model wired (tests, replay), or an empty summary above.
+            # No summarizer, or an empty summary: fall back to extraction so older context is not dropped.
         return summarize_tool_output(rendered, limit=self.limit)
 
 
 def _render_for_summary(message: Message) -> str:
-    """One message rendered for the summarizer, including any tool call it made.
-
-    An assistant turn that called a tool usually has empty ``content``; without
-    the call's arguments the summarizer never learns which commands were tried,
-    which is exactly what the next steps need to not repeat them.
+    """One message rendered for the summarizer, including tool call arguments so it can report which
+    commands were already tried.
     """
     parts = [f"[{message.role}] {message.content}".rstrip()]
     if message.images:
@@ -174,24 +157,12 @@ def compact_history(
     max_chars: int,
     summarize: Callable[[list[Message]], str],
 ) -> list[Message]:
-    """Simple compaction (D12, amended 2026-09-16): once history exceeds
-    ``max_chars``, fold everything after the pinned first message into a single
-    summary and replay nothing verbatim before it.
+    """Once history exceeds ``max_chars``, fold everything after the first message into one summary.
 
-    ``history[0]`` is the challenge message (name, category, description, flag
-    format, triage findings); it is pinned so those facts stay verbatim for the
-    whole run instead of decaying through a summary of a summary.
-
-    This is Anthropic's documented compaction shape, and it replaces an earlier
-    keep-tail scheme that trimmed to exactly the budget and so re-fired on every
-    step once tripped. Two properties matter: the result is two messages, far
-    under the budget, so it does not thrash; and no verbatim assistant turn is
-    replayed across the boundary, so a provider-native thinking block is never
-    sent against an edited prefix — the shape the preserved-thinking
-    history-editing check rejects.
+    ``history[0]`` (the challenge) stays verbatim. No earlier assistant turn is replayed, so a
+    provider thinking block is never sent against an edited prefix.
     """
-    # Two messages is an already-compacted history (or a first turn): folding it
-    # again would summarize a summary and gain nothing.
+    # Two messages is a first turn or already compacted; folding again would summarize a summary.
     if len(history) <= 2 or _history_chars(history) <= max_chars:
         return history
     head, older = history[0], history[1:]

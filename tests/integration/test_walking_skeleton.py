@@ -1,10 +1,5 @@
-"""The M4 gate (plan "Milestones"): the CLI solves one easy challenge end to
-end, the trace survives a restart, and `runectl replay --check` reproduces the
-tool-call sequence at zero spend.
-
-Uses StubSandbox + ScriptedProvider — the zero-daemon, zero-API-spend path
-the predecessor tool's lack of an offline test path exists for. Live Docker/API-key verification
-is out of scope here; see the M4 handoff report.
+"""The CLI solves one easy challenge, the trace survives a restart, and `replay --check` reproduces
+the tool-call sequence.
 """
 
 from __future__ import annotations
@@ -39,7 +34,7 @@ _OBSERVATION_SEQ = re.compile(r"\[observation seq=(\d+)\]")
 
 
 def _cite_last_observation(messages: Sequence[Message]) -> str:
-    """The seq the agent would read off the most recent tool result (D15 §1)."""
+    """The seq of the most recent tool result."""
     for message in reversed(messages):
         match = _OBSERVATION_SEQ.search(message.content)
         if match:
@@ -67,13 +62,7 @@ def _submit_citing_evidence(messages: Sequence[Message]) -> Completion:
 
 
 def _scripted_completions() -> list[Step]:
-    """Two independent routes to the same string, then a cited submission.
-
-    That shape is not padding: under `gated` (D11) a candidate is auto-finalized
-    only if two *different* tool calls with *different* output fingerprints
-    produced it (D15 §4), so a one-command solve is a `pending` candidate by
-    design. This is the corroborated path.
-    """
+    """Two independent routes to the same string, then a cited submission."""
     return [
         Completion(
             text="",
@@ -163,14 +152,12 @@ def test_walking_skeleton_solves_end_to_end_and_replays(runectl_home: Path) -> N
     assert outcome.exit_code == 0
     assert outcome.flag == FLAG
 
-    # "Trace survives a restart": re-open the store fresh (a new Store instance,
-    # no in-memory state carried over) and confirm the manifest is durable.
+    # Re-open the store to confirm the manifest is durable.
     reopened = Store()
     manifest = reopened.read_manifest(run_id)
     assert manifest.outcome == "solved"
     assert manifest.flag == FLAG
-    # D16: the progress ratio is the primary metric, so it has to survive into
-    # run.json — not live only in the run.finished event.
+    # The progress count must survive into run.json.
     assert manifest.steps_used == outcome.steps_used
     assert manifest.progress_steps == outcome.progress_steps == 2
     assert manifest.blocked_steps == outcome.blocked_steps == 0

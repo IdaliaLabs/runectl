@@ -1,11 +1,19 @@
 [project]
 name = "runectl"
-version = "0.1.5"
-description = "Agentic CTF solver — CLI (Idalia Labs)"
+version = "0.2.0"
+description = "An AI agent that solves CTF challenges in a Docker sandbox and shows its evidence"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Idalia Labs", email = "hello@idalia.dev" }]
+keywords = ["ctf", "security", "llm", "agent", "docker"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Programming Language :: Python :: 3.12",
+  "Topic :: Security",
+]
 dependencies = [
   "typer>=0.12",
   "pydantic>=2",
@@ -14,8 +22,11 @@ dependencies = [
   "openai>=1.40",
   "google-genai>=0.3",
   "keyring>=25",
-  "textual>=0.80",
 ]
+
+[project.urls]
+Repository = "https://github.com/IdaliaLabs/runectl"
+Changelog = "https://github.com/IdaliaLabs/runectl/blob/main/CHANGELOG.md"
 
 [project.scripts]
 runectl = "runectl.cli.app:main"
@@ -30,7 +41,6 @@ packages = ["src/runectl"]
 [dependency-groups]
 dev = [
   "pytest>=8",
-  "pytest-asyncio>=0.24",
   "mypy>=1.11",
   "ruff>=0.6",
   "types-docker",
@@ -45,9 +55,7 @@ files = ["src/runectl"]
 line-length = 110
 target-version = "py312"
 src = ["src", "tests"]
-# Vendored/authored challenge inputs under bench/practice/*/files are data, not
-# project source — they are byte-for-byte upstream (or a fixture) and must not be
-# reformatted to our style.
+# Challenge inputs are data, kept byte for byte.
 extend-exclude = ["bench/practice/*/files"]
 
 [tool.ruff.lint]
@@ -59,7 +67,3 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Phase 4 (the TUI) drives Textual's App.run_test(), which is async; this is
-# scoped to files that opt in via `pytestmark = pytest.mark.asyncio` rather
-# than "auto" so every other (synchronous) test file is unaffected.
-asyncio_mode = "strict"

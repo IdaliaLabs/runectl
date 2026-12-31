@@ -131,7 +131,7 @@ def check_arena(notify: Notify) -> None:
     """Fail before anything is spent if the sandbox image is not usable."""
     status = arena_build.inspect()
     if not status.present:
-        raise SandboxError(f"arena image {status.tag} is not built.\n\n{arena_build.REMEDY_MESSAGE}")
+        raise SandboxError(f"The sandbox image {status.tag} is not here. {arena_build.REMEDY_MESSAGE}")
     if status.architecture_mismatch:
         notify(
             arena_build.ARCH_WARNING.format(
@@ -140,8 +140,8 @@ def check_arena(notify: Notify) -> None:
         )
     if status.stale:
         notify(
-            f"warning: {status.tag} was built from a different Dockerfile than the one in "
-            "this tree, so its toolset may be out of date. Refresh it with `runectl arena build`."
+            f"warning: {status.tag} belongs to another version of runectl, so tools may be missing. "
+            "Refresh it with `runectl arena setup`."
         )
 
 

@@ -1,7 +1,4 @@
-"""Black-box tests for trace-reader tolerance, index tolerance, replay-provider
-error typing, replay's exec-result extraction, challenge loading, and bench
-suite loading. Written from the spec and public signatures only.
-"""
+"""Black-box tests of torn-trace and index tolerance, replay errors, challenge and suite loading."""
 
 from __future__ import annotations
 
@@ -20,12 +17,10 @@ from runectl.trace.reader import TraceReader
 from runectl.trace.store import Store
 from runectl.trace.writer import TraceWriter
 
-# -- Criterion 2: torn multi-byte UTF-8 tail ---------------------------------
+# -- torn multi-byte UTF-8 tail ---------------------------------
 
 
 def test_torn_multibyte_utf8_tail_is_skipped_without_raising(tmp_path: Path) -> None:
-    """A valid line followed by one torn mid multi-byte char yields only the
-    events before the tear, and iteration does not raise."""
     trace_path = tmp_path / "trace.jsonl"
     artifacts_dir = tmp_path / "artifacts"
     writer = TraceWriter(trace_path, "run-1", artifacts_dir)
@@ -43,7 +38,7 @@ def test_torn_multibyte_utf8_tail_is_skipped_without_raising(tmp_path: Path) -> 
     assert events[0].type == "tool.call"
 
 
-# -- Criterion 3: atomic manifest / tolerant listing ---------------------------
+# -- atomic manifest / tolerant listing -------------------------
 
 
 def test_a_corrupt_manifest_does_not_hide_the_other_runs(
@@ -67,7 +62,7 @@ def test_a_corrupt_manifest_does_not_hide_the_other_runs(
     assert [m.run_id for m in store.list_runs()] == [run_ids[1]]
 
 
-# -- Criterion 4: ReplayProvider raises ProviderError, not KeyError ----------
+# -- ReplayProvider raises ProviderError, not KeyError ----------
 
 
 def test_replay_provider_raises_provider_error_not_key_error(tmp_path: Path) -> None:
@@ -82,7 +77,7 @@ def test_replay_provider_raises_provider_error_not_key_error(tmp_path: Path) -> 
         pytest.fail("ReplayProvider did not raise for an unrecorded request")
 
 
-# -- Criterion 5: exec_results_from_trace excludes a blocked tool result -----
+# -- exec_results_from_trace excludes a blocked tool result -----
 
 
 def test_exec_results_from_trace_excludes_blocked_tool_results(tmp_path: Path) -> None:
@@ -108,7 +103,7 @@ def test_exec_results_from_trace_excludes_blocked_tool_results(tmp_path: Path) -
     assert results[0].stdout == "hello"
 
 
-# -- Criterion 6: challenge_from_file ----------------------------------------
+# -- challenge_from_file ----------------------------------------
 
 
 def _write_toml(directory: Path, body: str) -> Path:
@@ -173,7 +168,7 @@ def test_challenge_from_file_loads_a_well_formed_challenge(tmp_path: Path) -> No
     assert len(challenge.files) == 1
 
 
-# -- Criterion 7: load_suite raises SuiteError for malformed case files ------
+# -- load_suite raises SuiteError for malformed case files ------
 
 
 def test_load_suite_raises_suite_error_for_malformed_chal_toml(tmp_path: Path) -> None:

@@ -1,5 +1,4 @@
-"""The sandbox boundary (D2). Zero Docker imports here — the loop only
-ever knows about this Protocol and :class:`ExecResult`."""
+"""The sandbox boundary: the loop knows only this Protocol and :class:`ExecResult`, never Docker."""
 
 from __future__ import annotations
 
@@ -12,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class ExecResult(BaseModel):
-    """Structured result of a command execution. Never a string-prefixed error."""
+    """Structured result of a command execution."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -29,10 +28,9 @@ SERVICE_HOST = "target"
 
 
 class ServiceSpec(BaseModel):
-    """A challenge's own server, run beside the agent's container (D2, 2026-12-30).
+    """A challenge's own server, run beside the agent's container.
 
-    ``directory`` holds the server's files, which usually include the flag, so they
-    are copied to the service container only and never to the agent's.
+    ``directory`` usually includes the flag, so it is copied to the service container only.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
@@ -59,13 +57,7 @@ class Sandbox(Protocol):
 
 @contextmanager
 def sandbox_session(sandbox: Sandbox) -> Iterator[Sandbox]:
-    """Guarantee ``stop()`` runs even if the caller raises.
-
-    ``start()`` is *inside* the try: a start that creates the container and then
-    fails its workdir or non-root check would otherwise leak that container,
-    since nothing would call ``stop()``. ``stop()`` no-ops when no container was
-    created, so the extra coverage is free.
-    """
+    """Guarantee ``stop()`` runs, including when ``start()`` fails after creating a container."""
     try:
         sandbox.start()
         yield sandbox

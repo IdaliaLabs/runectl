@@ -1,4 +1,4 @@
-"""`runectl keys set|list|rm|check` (D5 §3.3)."""
+"""`runectl keys set|list|rm|check`."""
 
 from __future__ import annotations
 

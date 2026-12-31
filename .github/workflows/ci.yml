@@ -2,24 +2,29 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Install uv
-        uses: astral-sh/setup-uv@v3
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
-          version: "0.12.10"
-      - name: Set up Python
-        run: uv python install 3.12
-      - name: Install dependencies
-        run: uv sync
-      - name: mypy --strict
-        run: uv run mypy --strict src/
-      - name: ruff
-        run: uv run ruff check .
-      - name: pytest
-        run: uv run pytest
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run mypy --strict src/
+      - run: uv run ruff check .
+      - run: uv run pytest
+      - name: The built wheel works outside the checkout
+        run: |
+          uv build --wheel
+          uv tool install --python 3.12 dist/*.whl
+          cd "$RUNNER_TEMP"
+          runectl --version
+          runectl bench fetch --help > /dev/null
+          test "$(python3 -m zipfile -l "$GITHUB_WORKSPACE"/dist/*.whl | grep -cE 'arena/Dockerfile|web/page.html')" = 2

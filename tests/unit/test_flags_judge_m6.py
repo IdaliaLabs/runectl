@@ -1,7 +1,6 @@
-"""The D15 false-flag subsystem: every mechanism, and the D11 policy on top.
+"""Each judge check and the approval policy on top.
 
-The bias under test is one-directional. A check that cannot be *satisfied*
-leaves a candidate pending; only a check that is actively *violated* rejects.
+A check that cannot be satisfied leaves a candidate pending; only a violated one rejects.
 """
 
 from __future__ import annotations
@@ -15,7 +14,7 @@ FLAG = "csictf{you_are_a_basic_person}"
 
 
 class _Executor:
-    """Replays fixed output per command, and records what was re-run."""
+    """Replays fixed output per command and records re-runs."""
 
     def __init__(self, script: dict[str, str] | None = None) -> None:
         self.script = script or {}
@@ -45,7 +44,7 @@ def _observation(seq: int, stdout: str, *, command: str = "", shell: str = "") -
 
 
 def _corroborated() -> list[ToolObservation]:
-    """Two different commands, two different outputs, the same flag."""
+    """Two different commands and outputs showing the same flag."""
     return [
         _observation(10, f"decoded: {FLAG}", command='{"command": "solve.py"}', shell="python3 solve.py"),
         _observation(
@@ -76,12 +75,7 @@ def test_gated_finalizes_a_rederivable_reviewed_candidate() -> None:
 
 
 def test_one_sighting_is_enough_when_the_review_is_clean() -> None:
-    """D11, amended 2026-09-08: a clean solve finds its flag once.
-
-    The first live bench held four *correct* flags on the old two-sightings
-    rule and finalized a wrong one, so corroboration is reported and no longer
-    gates (bench/results/README.md).
-    """
+    """A single sighting is enough; corroboration does not gate."""
     history = [_observation(10, f"decoded: {FLAG}")]
     verdict = _judge().judge(flag=FLAG, history=history, fallback_seq=99, provenance="10")
     assert verdict.decision == "finalized"
@@ -89,7 +83,6 @@ def test_one_sighting_is_enough_when_the_review_is_clean() -> None:
 
 
 def test_a_flag_that_cannot_be_re_derived_is_still_held() -> None:
-    """What the gate rests on now: the sandbox, not a second opinion."""
     executor = _Executor({})  # the cited command produces nothing the second time
     verdict = _judge(sandbox=executor).judge(
         flag=FLAG, history=_corroborated(), fallback_seq=99, provenance="10"
@@ -99,7 +92,6 @@ def test_a_flag_that_cannot_be_re_derived_is_still_held() -> None:
 
 
 def test_provenance_is_mandatory() -> None:
-    """D15 §1: a flag the agent will not cite does not get finalized."""
     verdict = _judge().judge(flag=FLAG, history=_corroborated(), fallback_seq=99, provenance="")
     assert verdict.decision == "rejected"
     assert "provenance" in verdict.reason
@@ -112,7 +104,6 @@ def test_citing_an_observation_that_does_not_contain_the_flag_is_rejected() -> N
 
 
 def test_citing_the_agents_own_echo_is_rejected() -> None:
-    """The failure mode that actually happened, now with a citation attached."""
     history = [
         _observation(
             10,
@@ -154,7 +145,7 @@ def test_a_decoy_named_source_is_rejected() -> None:
 
 
 def test_a_token_from_the_description_is_rejected() -> None:
-    """Echoing the author's own example back is not a discovery (D15 §3)."""
+    """Echoing the description's own example is not a discovery."""
     verdict = _judge(description=f"The flag looks like {FLAG}").judge(
         flag=FLAG, history=_corroborated(), fallback_seq=99, provenance="10"
     )
@@ -163,7 +154,6 @@ def test_a_token_from_the_description_is_rejected() -> None:
 
 
 def test_a_candidate_that_does_not_re_derive_is_held() -> None:
-    """D15 §2: re-run the cited command; no flag, no auto-finalize."""
     judge = _judge(sandbox=_Executor({"python3 solve.py": "nondeterministic output"}))
     verdict = judge.judge(flag=FLAG, history=_corroborated(), fallback_seq=99, provenance="10")
     assert verdict.decision == "pending"
@@ -187,8 +177,7 @@ def test_a_flag_format_mismatch_is_held_not_finalized() -> None:
 
 
 def test_no_flag_format_supplied_does_not_block_finalizing() -> None:
-    """Otherwise `gated` would silently become `strict` whenever the user
-    didn't type a format out — a default nobody chose."""
+    """Otherwise `gated` would silently become `strict`."""
     verdict = _judge().judge(flag=FLAG, history=_corroborated(), fallback_seq=99, provenance="10")
     assert verdict.decision == "finalized"
 
@@ -206,7 +195,6 @@ def test_the_approval_policy_decides_only_what_a_cleared_candidate_becomes(
 
 @pytest.mark.parametrize("policy", ["strict", "auto", "gated"])
 def test_provenance_and_decoy_checks_are_unconditional(policy: str) -> None:
-    """`--approval auto` buys speed, not the right to submit an invented flag."""
     invented = _judge(approval_policy=policy).judge(
         flag=FLAG, history=[_observation(10, "nothing here")], fallback_seq=99, provenance="10"
     )
@@ -227,11 +215,9 @@ def test_a_verdict_records_every_check_it_ran() -> None:
     ]
 
 
-# -- payload provenance (2026-09-08) ------------------------------------------
+# -- payload provenance -------------------------------------------------------
 #
-# Bench `machine-fix` is the case: the flag is a computed number inside a
-# wrapper the challenge prints. The whole string can only appear in output if
-# the agent types the wrapper in, which is what the anti-echo rule rejects.
+# A computed value in a published wrapper only appears whole if the agent types the wrapper.
 
 _COMPUTED = "csictf{785539772602034710213927792950}"
 _PAYLOAD = "785539772602034710213927792950"
@@ -259,7 +245,6 @@ def test_payload_alone_is_provenance_when_the_challenge_states_the_wrapper() -> 
 
 
 def test_payload_provenance_still_rejects_the_agent_echoing_its_own_answer() -> None:
-    """The anti-echo rule is unchanged: typing the payload in is not evidence."""
     history = [
         _observation(7, _PAYLOAD, command=f'{{"command": "echo {_PAYLOAD}"}}'),
     ]
@@ -271,17 +256,17 @@ def test_payload_provenance_still_rejects_the_agent_echoing_its_own_answer() -> 
 
 
 def test_a_wrapper_the_challenge_never_mentions_is_not_attested() -> None:
-    """An invented prefix falls back to requiring the whole flag verbatim."""
+    """An invented prefix requires the whole flag verbatim."""
     history = [_observation(7, _PAYLOAD, command='{"command": "python3 solve.py"}')]
     verdict = _payload_judge(description="no format given here", flag_format=None).judge(
         flag=_COMPUTED, history=history, fallback_seq=7, provenance="seq 7"
     )
     assert verdict.decision == "rejected"
-    assert "does not appear verbatim" in verdict.reason
+    assert "does not appear in any tool output" in verdict.reason
 
 
 def test_a_short_payload_is_coincidence_not_provenance() -> None:
-    """`_MIN_PAYLOAD_LEN` guards an acceptance, so it errs long."""
+    """`_MIN_PAYLOAD_LEN` guards an acceptance."""
     history = [_observation(7, "exit status 1337", command='{"command": "python3 solve.py"}')]
     verdict = _payload_judge().judge(
         flag="csictf{1337}", history=history, fallback_seq=7, provenance="seq 7"
@@ -316,3 +301,21 @@ def test_a_value_the_agent_joined_from_typed_pieces_is_held(command: str) -> Non
     )
     assert verdict.decision == "pending"
     assert "typed this value in pieces" in verdict.reason
+
+
+@pytest.mark.parametrize(
+    ("output", "command", "decision"),
+    [
+        ("61", "python3 -c 'print(int(\"3D\", 16))'", "finalized"),
+        ("total 61 files", "ls -l", "rejected"),
+        ("61", "python3 -c 'print(61)'", "rejected"),
+    ],
+)
+def test_a_short_computed_answer_needs_its_own_line_and_its_own_derivation(
+    output: str, command: str, decision: str
+) -> None:
+    history = [_observation(7, output, command=command, shell=command)]
+    verdict = _judge(
+        description="The flag format is csictf{...}.", sandbox=_Executor({command: output})
+    ).judge(flag="csictf{61}", history=history, fallback_seq=7, provenance="7")
+    assert verdict.decision == decision

@@ -57,7 +57,6 @@ def test_a_finalized_wrong_flag_is_a_false_flag(tmp_path: Path) -> None:
 
 
 def test_a_held_wrong_flag_is_not_a_false_flag(tmp_path: Path) -> None:
-    """Holding a wrong candidate is the subsystem working, not a failure."""
     result = _scored(_case(tmp_path, "a"), "candidate", "csictf{wrong}")
     assert result.status == "candidate"
 

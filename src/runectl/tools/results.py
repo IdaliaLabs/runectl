@@ -1,4 +1,4 @@
-"""Structured tool results — never a string-prefixed error (D7)."""
+"""Structured tool results."""
 
 from __future__ import annotations
 
@@ -30,9 +30,7 @@ class ToolResult(BaseModel):
     exit_code: int | None = None
     duration_s: float = 0.0
     truncated: bool = False
-    # The shell command this tool actually ran, when it ran one. `run_gdb` and
-    # `search_flag` build theirs here in dispatch, so the judge cannot
-    # reconstruct them from the tool arguments alone — and D15's verification
-    # pass needs to re-run exactly what ran.
+    # The shell command actually run. `run_gdb` and `search_flag` build theirs in dispatch, and
+    # re-derivation must re-run exactly that.
     shell_command: str = ""
     image: ImagePart | None = None

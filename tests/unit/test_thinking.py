@@ -1,10 +1,4 @@
-"""D20 — extended thinking: resolution/clamping, round-trip, trace, and render.
-
-Together with test_provider_retry.py's fakes (now thinking-aware), this is
-the zero-spend coverage for a feature whose real adapters
-(providers/anthropic.py, openai.py, google.py) can't be exercised here at
-all (no daemon, no key — CONTRIBUTING.md).
-"""
+"""Extended thinking: clamping, round-trip, trace and render, with fake providers."""
 
 from __future__ import annotations
 
@@ -33,20 +27,12 @@ def test_resolve_thinking_level_off_stays_off_when_the_model_can_be_stopped() ->
 
 
 def test_resolve_thinking_level_off_is_clamped_up_when_the_model_thinks_anyway() -> None:
-    """The D20 2026-09-11 amendment, and the reason it exists.
-
-    This assertion used to read `("off", False)` for `claude-sonnet-5` — which
-    was wrong, and wrong in the direction that hides spend. Sonnet 5 thinks by
-    default; sending no thinking configuration does not stop it. The old
-    behavior produced a run that thought, billed for it, and wrote
-    `thinking_level="off"` into its own trace with no clamp recorded.
-    """
+    """A model that thinks by default cannot be "off", so the clamp is reported."""
     model = resolve_model("claude-sonnet-5")  # thinking_off_supported=False
     assert resolve_thinking_level(model, "off") == ("low", True)
 
 
 def test_every_think_by_default_model_reports_the_clamp() -> None:
-    """No registry row may quietly reintroduce the bug above."""
     from runectl.providers.registry import MODEL_REGISTRY
 
     for model in MODEL_REGISTRY.values():
@@ -82,7 +68,6 @@ def test_scripted_provider_records_the_requested_level() -> None:
 
 
 def test_request_hash_differs_by_thinking_level() -> None:
-    """A cassette recorded with thinking off must not serve a thinking-on replay (D20)."""
     off_hash = request_hash("sys", [], (), 100, "off")
     high_hash = request_hash("sys", [], (), 100, "high")
     assert off_hash != high_hash
@@ -94,8 +79,7 @@ def _stub_sandbox() -> StubSandbox:
 
 def _thinking_then_stall_completions(long_text: str) -> list[Step]:
     def second_step(messages: Sequence[Message]) -> Completion:
-        # The first assistant turn's thinking blocks must round-trip back in
-        # as this turn's second-to-last message's thinking_blocks (D20).
+        # The first turn's thinking blocks must be replayed on the next request.
         last_assistant = next(m for m in reversed(messages) if m.role == "assistant")
         assert last_assistant.thinking_blocks == ({"type": "thinking", "thinking": "reasoned"},)
         return Completion(
@@ -247,14 +231,8 @@ def test_user_config_round_trips_and_rejects_key_shaped_values(  # type: ignore[
 
 
 def test_openai_off_does_not_send_none_to_a_model_that_rejects_it() -> None:
-    """Found live on 2026-09-13, eighteen steps into a healthy `gpt-5-nano` run.
-
-    `reasoning_effort: "none"` is refused by the original `gpt-5` family. The
-    main loop never hit it, because `resolve_thinking_level` clamps `off` up to
-    `low` for those models — but the utility summarizer calls `complete()`
-    directly with the default `thinking="off"`, bypassing the clamp, and the
-    adapter keyed its `"none"` on `supports_thinking` instead of on
-    `thinking_off_supported`. The run died on a context-compaction call.
+    """The utility summarizer bypasses the clamp, so the adapter must not send "none" to a model that
+    rejects it.
     """
     from runectl.providers.openai import OpenAIProvider
     from runectl.providers.registry import MIN_REAL_THINKING_LEVEL
@@ -292,7 +270,7 @@ def test_openai_off_does_not_send_none_to_a_model_that_rejects_it() -> None:
         reasoning = recorder.kwargs.get("reasoning")
         return reasoning.get("effort") if isinstance(reasoning, dict) else None
 
-    # a model that takes "none" is still told "none" — the cheap path is intact
+    # A model that accepts "none" is told "none".
     assert effort_for(off_supported=True) == "none"
-    # one that doesn't gets the cheapest real level, never the 400
+    # One that does not gets the cheapest real level.
     assert effort_for(off_supported=False) == MIN_REAL_THINKING_LEVEL

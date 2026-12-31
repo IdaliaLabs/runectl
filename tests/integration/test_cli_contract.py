@@ -1,11 +1,4 @@
-"""Black-box CLI-contract tests (D4 exit codes, `config set` validation).
-
-Written from the spec only: exit codes 0 solved / 2 candidate / 3 exhausted /
-4 sandbox / 5 provider / 6 usage-config, and `runectl config set` accepting
-or rejecting known/unknown keys and values. No Docker, no network, no real
-provider keys — every case here is a usage/config error or a read-only
-listing, so it never reaches the sandbox or a provider.
-"""
+"""Black-box tests of exit codes and `config set` validation, without Docker, network or keys."""
 
 from __future__ import annotations
 
@@ -19,7 +12,7 @@ import pytest
 
 @pytest.fixture
 def cli_env(tmp_path: Path) -> dict[str, str]:
-    """Isolated RUNECTL_HOME/RUNECTL_CONFIG_HOME — never the developer's real ones."""
+    """Isolated RUNECTL_HOME and RUNECTL_CONFIG_HOME."""
     return {
         **os.environ,
         "RUNECTL_HOME": str(tmp_path / "home"),
@@ -33,7 +26,7 @@ def _run(args: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[st
     )
 
 
-# -- Criterion 1: exit codes -------------------------------------------------
+# -- exit codes -------------------------------------------------
 
 
 def test_solve_with_nothing_to_solve_is_a_usage_error(cli_env: dict[str, str]) -> None:
@@ -43,7 +36,6 @@ def test_solve_with_nothing_to_solve_is_a_usage_error(cli_env: dict[str, str]) -
 
 
 def test_solve_with_unknown_model_exits_usage_error(cli_env: dict[str, str]) -> None:
-    """An unresolvable `--model` value is a usage error (6)."""
     result = _run(
         ["solve", "x y", "--model", "no-such-model"], cli_env
     )
@@ -51,13 +43,11 @@ def test_solve_with_unknown_model_exits_usage_error(cli_env: dict[str, str]) -> 
 
 
 def test_models_list_exits_zero(cli_env: dict[str, str]) -> None:
-    """`models list` is a read-only listing — no key, no network, exit 0."""
     result = _run(["models", "list"], cli_env)
     assert result.returncode == 0, (result.returncode, result.stdout, result.stderr)
 
 
 def test_runs_list_exits_zero(cli_env: dict[str, str]) -> None:
-    """`runs list` is a legitimate empty state before any run exists (D3) — exit 0."""
     result = _run(["runs"], cli_env)
     assert result.returncode == 0, (result.returncode, result.stdout, result.stderr)
 
@@ -67,7 +57,7 @@ def test_version_flag_exits_zero(cli_env: dict[str, str]) -> None:
     assert result.returncode == 0, (result.returncode, result.stdout, result.stderr)
 
 
-# -- Criterion 8: `config set` validation ------------------------------------
+# -- `config set` validation ------------------------------------
 
 
 def test_config_set_invalid_approval_value_exits_usage_error(cli_env: dict[str, str]) -> None:

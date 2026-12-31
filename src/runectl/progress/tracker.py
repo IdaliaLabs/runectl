@@ -1,15 +1,6 @@
-"""The progress tracker (D8): the four mechanisms, wired together.
+"""The progress tracker: families, fingerprints, signal scoring and budgets wired together.
 
-A plain collaborator in the D6 sense — the loop calls it and applies what it
-returns; it never touches ``RunState``. That is what lets the whole of D8 be
-tested with no model, no sandbox, and no spend.
-
-Order of operations in the loop, which matters:
-
-    verdict = tracker.check_budget(cmd)     # before execution — may block
-    ...execute...
-    assessment = tracker.record(cmd, out)   # after execution — scores it
-    nudge = tracker.due_shift()             # may force a change of approach
+Call `check_budget` before execution, `record` after it, then `due_shift`.
 """
 
 from __future__ import annotations
@@ -24,8 +15,7 @@ from runectl.progress.families import classify
 from runectl.progress.fingerprint import fingerprint
 from runectl.progress.signal import SignalBand, score
 
-# A redirect into a named file: `cat > solve.py <<EOF`, `xxd -r -p a >> b`. Not
-# `2>&1`, not `2>err`, not /dev/null.
+# A redirect into a named file; not `2>&1`, `2>err` or /dev/null.
 _REDIRECT = re.compile(r"(?<![0-9&>])>>?\s*(?!/dev/)['\"]?([\w./~-]+)")
 _SILENT_SETUP = re.compile(r"^\s*(?:mkdir|cp|mv|chmod|touch|ln|rm|kill|pkill)\b")
 
@@ -40,7 +30,7 @@ class ProgressAssessment:
 
     @property
     def progressed(self) -> bool:
-        """Progress means new information, not merely a zero exit code."""
+        """Progress means new information, not a zero exit code."""
         return not self.repeated and self.signal != "low" and self.delta > 0
 
 
@@ -70,9 +60,7 @@ class ProgressTracker:
         for filename in written:
             self._ledger.file_written(filename, by=command)
         if ok and not output.strip() and (written or _SILENT_SETUP.search(command)):
-            # Saving a script or making a directory prints nothing when it works.
-            # Scored as empty output it was a miss, and four of them blocked the
-            # family of whatever word the script happened to contain.
+            # Saving a script or making a directory prints nothing when it works, so it is not a miss.
             self._consecutive_errors = 0
             return ProgressAssessment(
                 family="write", fingerprint="", delta=0.0, signal="none", repeated=False
@@ -107,24 +95,13 @@ class ProgressTracker:
         self._ledger.file_written(filename)
 
     def note_blocked(self, family: str, reason: str, *, step: int) -> None:
-        """Record that a budget refused a command before it ran.
-
-        A blocked step never reaches :meth:`record`, so without this the
-        no-progress counter freezes the moment budgets start biting — and the
-        forced strategy shift could never fire in exactly the situation it
-        exists for: an agent hammering an idea that is already exhausted.
-        """
+        """Count a budget refusal as no progress; a blocked step never reaches :meth:`record`."""
         self._no_progress_run += 1
         self._recent.append(f"step {step} [{family}] BLOCKED: {reason}")
         del self._recent[:-6]
 
     def due_shift(self) -> str | None:
-        """A forced change of approach, with the evidence that motivated it (D8).
-
-        Returns the text to inject, or None. Calling it resets the counters —
-        the loop gets one shift per threshold crossing, not one per step
-        thereafter.
-        """
+        """Text forcing a change of approach, or None. Resets the counters."""
         budgets = self.category.budgets
         reason: str | None = None
         kind: Literal["errors", "no-progress"] = "no-progress"
@@ -137,9 +114,7 @@ class ProgressTracker:
         if reason is None:
             return None
 
-        # Captured before the reset below, so `shift_reason_kind` (read by the loop
-        # right after this returns) reports the threshold that actually fired
-        # rather than "no-progress" every time (the counters are now zero).
+        # Captured before the reset so `shift_reason_kind` reports the threshold that fired.
         self._last_shift_kind = kind
         self._no_progress_run = 0
         self._consecutive_errors = 0
