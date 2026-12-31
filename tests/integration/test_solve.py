@@ -145,3 +145,10 @@ def test_a_question_does_not_reach_stdout(
         monkeypatch.setattr("sys.stdin", io.StringIO(typed))
         assert ask("Is this the flag?") is expected
     assert capsys.readouterr().out == ""
+
+
+def test_a_flag_that_looked_planted_comes_after_an_unconfirmed_solve(monkeypatch: pytest.MonkeyPatch) -> None:
+    decoy = replace(_outcome("candidate", "flag{decoy}"), suspect=True)
+    _script(monkeypatch, decoy, _outcome("solved", "flag{real}"))
+    result = solve(CHALLENGE, RunRequest(model=A), attempts=2, agree=2)
+    assert (result.outcome, result.flag) == ("candidate", "flag{real}")

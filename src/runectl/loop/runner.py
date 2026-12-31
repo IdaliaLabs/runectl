@@ -148,6 +148,8 @@ class RunOutcome:
     blocked_steps: int = 0
     # The resolved (post-clamp) level, copied into run.json.
     thinking_level: str = "off"
+    # Held only because nothing better turned up: any other held flag comes first.
+    suspect: bool = False
 
 
 class Runner:
@@ -677,14 +679,22 @@ class Runner:
     def _finish(self, started: float, *, outcome: Outcome, exit_code: int) -> RunOutcome:
         state = self.state
         duration = time.monotonic() - started
-        if outcome == "exhausted" and state.suspect:
-            outcome, exit_code, state.flag = "candidate", 2, state.suspect
+        if outcome == "exhausted" and state.suspect and state.suspect not in self._known_wrong:
+            reason = "held for approval: it looked planted, but the run found nothing better"
+            decision: Decision = "pending"
+            answer = self._verify(state.suspect, decision, reason) if self._verify else None
+            if answer is not None:
+                decision = "finalized" if answer[0] else "rejected"
+                reason = f"{answer[1]} says it is {'correct' if answer[0] else 'wrong'}"
             self._writer.emit(
                 FlagDecision(
-                    step=state.step, flag=state.suspect, decision="pending",
-                    reason="held for approval: it looked planted, but the run found nothing better",
+                    step=state.step, flag=state.suspect, decision=decision, reason=reason,
+                    by=answer[1] if answer else "judge",
                 )
             )
+            if decision != "rejected":
+                state.flag = state.suspect
+                outcome, exit_code = ("solved", 0) if decision == "finalized" else ("candidate", 2)
         self._writer.emit(
             RunFinished(
                 outcome=outcome,
@@ -702,4 +712,5 @@ class Runner:
             steps_used=state.step, cost_usd=state.cost_usd,
             progress_steps=state.progress_steps, blocked_steps=state.blocked_steps,
             thinking_level=self._thinking_level,
+            suspect=outcome == "candidate" and state.flag == state.suspect,
         )

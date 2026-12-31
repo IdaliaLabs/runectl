@@ -151,12 +151,12 @@ def _run_all(
     lock = threading.Condition()
     stop = StopSignal()
     spent = reserved = 0.0
-    skipped = 0
+    skipped = running = 0
     fatal: list[UsageError] = []
     on_event = human_renderer(labelled=parallel * attempts > 1)
 
     def one(job: tuple[int, BenchCase]) -> CaseResult | None:
-        nonlocal spent, reserved, skipped
+        nonlocal spent, reserved, skipped, running
         rep, case = job
         mine = StopSignal()  # `solve` sets its own when it wins, which must not end the others
         stop.on_stop(mine.trigger)
@@ -166,7 +166,7 @@ def _run_all(
                 return None
             if max_total_cost > 0:
                 # What runs in flight may still spend counts as spent, until they finish below it.
-                while (left := (max_total_cost - spent - reserved) / attempts) < 0.01 and reserved > 0:
+                while (left := (max_total_cost - spent - reserved) / attempts) < 0.01 and running:
                     if fatal or stop.is_set():
                         return None
                     lock.wait(1)
@@ -175,6 +175,7 @@ def _run_all(
                     return None
                 per_run = min(per_run, left) if per_run > 0 else left
                 reserved += per_run * attempts
+                running += 1
         started = time.monotonic()
         cost = 0.0
         try:
@@ -205,6 +206,7 @@ def _run_all(
                 spent += cost
                 if max_total_cost > 0:
                     reserved -= per_run * attempts
+                    running -= 1
                     lock.notify_all()
 
     with ThreadPoolExecutor(parallel) as pool:

@@ -48,3 +48,24 @@ def test_a_flag_cut_across_hex_dump_rows_is_evidence() -> None:
 def test_the_unseen_rejection_does_not_call_the_value_wrong() -> None:
     decision = judge_candidate(flag="flag{cut_in_two}", history=[], fallback_seq=9)
     assert "does not mean it is wrong" in decision.reason
+
+
+def test_a_guess_typed_as_a_hex_dump_row_is_not_evidence() -> None:
+    row = "00000000: 666c 6167 7b67 7565 7373 7d  x"
+    typed = [ToolObservation(seq=3, stdout=row, stderr="", command=f"echo '{row}'")]
+    assert not judge_candidate(flag="flag{guess}", history=typed, fallback_seq=9).accepted
+
+
+def test_hex_that_came_from_the_challenge_may_be_typed_back() -> None:
+    history = [
+        ToolObservation(seq=3, stdout="secret = 67756573736564", stderr="", command="cat note.txt"),
+        ToolObservation(
+            seq=5, stdout="flag{guessed}", stderr="", command="python3 wrap.py 67756573736564"
+        ),
+    ]
+    assert judge_candidate(flag="flag{guessed}", history=history, fallback_seq=9).accepted
+
+
+def test_text_that_only_resembles_a_hex_dump_is_ignored() -> None:
+    history = [ToolObservation(seq=3, stdout="00000000: abc abc  x\nflag{seen_here}", stderr="")]
+    assert judge_candidate(flag="flag{seen_here}", history=history, fallback_seq=9).accepted

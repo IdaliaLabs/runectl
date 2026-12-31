@@ -432,8 +432,10 @@ def solve(
 
     if winner is not None:
         return SolveResult("solved", winner.outcome.flag, 0, winner.run_id, tuple(runs))
-    held = next((run for run in runs if run.outcome.outcome in ("candidate", "solved")), None)
-    if held is not None:
+    found = [run for run in runs if run.outcome.outcome in ("candidate", "solved")]
+    if found:
+        # A solve that lacks agreement, then a held flag, then one that looked planted.
+        held = min(found, key=lambda run: (run.outcome.suspect, run.outcome.outcome != "solved"))
         return SolveResult("candidate", held.outcome.flag, 2, held.run_id, tuple(runs))
     if not runs and errors:
         raise errors[0]

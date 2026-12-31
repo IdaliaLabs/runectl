@@ -145,3 +145,17 @@ def test_repeats_and_parallel_runs_stay_under_the_ceiling(monkeypatch: pytest.Mo
     assert report["cost_usd"] == pytest.approx(0.50) and "stopped_early" in report
     assert {c["name"] for c in report["cases"]} == {"machine-fix"}
     assert max(ceilings) <= 0.25
+
+
+def test_the_ceiling_does_not_hang_when_the_sums_leave_a_rounding_error(patched) -> None:  # type: ignore[no-untyped-def]
+    patched({"machine-fix": ("exhausted", None, 0.10)})
+    done = threading.Event()
+
+    def bench() -> None:
+        runner.invoke(app, ["bench", "run", "--suite", SUITE, "--model", "claude-sonnet-5",
+                            "--only", "easy-04", "--repeat", "10", "--parallel", "3",
+                            "--max-cost", "0.1", "--max-total-cost", "0.6"])
+        done.set()
+
+    threading.Thread(target=bench, daemon=True).start()
+    assert done.wait(20)

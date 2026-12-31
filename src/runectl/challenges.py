@@ -104,13 +104,14 @@ def resolve_challenge(
     base: Challenge | None = None
     found: list[Path] = []
     root: Path | None = None
-    path = Path(target).expanduser().resolve() if target and "\n" not in target else None
+    path = Path(target).expanduser().absolute() if target and "\n" not in target else None
     try:
         if path is not None:
             path.exists()
     except OSError:
         path = None  # text longer than a file name can be
     if path is not None and path.is_dir():
+        path = path.resolve()
         if (path / "chal.toml").is_file():
             base = challenge_from_file(path / "chal.toml")
         else:
@@ -139,7 +140,7 @@ def resolve_challenge(
         extra = Path(entry).expanduser()
         if not extra.is_file():
             raise UsageError(f"no such --file: {entry}")
-        found.append(extra.resolve())
+        found.append(extra.absolute())
 
     if base is not None:
         joined = "\n\n".join(filter(None, (base.description, description)))

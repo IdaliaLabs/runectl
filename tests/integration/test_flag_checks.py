@@ -155,3 +155,14 @@ def test_a_flag_that_only_looked_planted_is_held_when_nothing_better_turns_up() 
     assert (outcome.outcome, outcome.flag, outcome.exit_code) == ("candidate", "flag{under_the_bar}", 2)
     decisions = [e.decision for e in events if isinstance(e, FlagDecision)]
     assert decisions == ["rejected", "pending"]
+
+
+@pytest.mark.parametrize("times", [1, 2])
+def test_a_suspect_flag_already_ruled_wrong_is_not_held(times: int) -> None:
+    look = _call("run_command", command="cat a.txt", reasoning="read it")
+    submits = [_submit("flag{under_the_bar}", FIRST_SEQ)] * times
+    outcome, _, _ = _run(
+        [look, *submits, *[_say("")] * 3], output="nice try\nflag{under_the_bar}",
+        verify=lambda flag, decision, reason: (False, "operator"),
+    )
+    assert (outcome.outcome, outcome.flag) == ("exhausted", None)
