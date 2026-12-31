@@ -61,6 +61,15 @@ def _reasoning_for_input(block: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in block.items() if k not in _REASONING_OUTPUT_ONLY and v is not None}
 
 
+def _with_images(message: Message) -> str | list[dict[str, str]]:
+    if not message.images:
+        return message.content
+    return [
+        {"type": "input_text", "text": message.content},
+        *({"type": "input_image", "image_url": i.data_uri} for i in message.images),
+    ]
+
+
 def _to_responses_input(messages: Sequence[Message]) -> list[dict[str, Any]]:
     """Canonical messages as Responses `input` items (system goes to `instructions`).
 
@@ -74,7 +83,7 @@ def _to_responses_input(messages: Sequence[Message]) -> list[dict[str, Any]]:
         if message.role == "system":
             continue
         if message.role == "user":
-            items.append({"role": "user", "content": message.content})
+            items.append({"role": "user", "content": _with_images(message)})
         elif message.role == "assistant":
             items.extend(_reasoning_for_input(block) for block in message.thinking_blocks)
             if message.content:
@@ -93,7 +102,7 @@ def _to_responses_input(messages: Sequence[Message]) -> list[dict[str, Any]]:
                 {
                     "type": "function_call_output",
                     "call_id": message.tool_call_id,
-                    "output": message.content,
+                    "output": _with_images(message),
                 }
             )
     return items

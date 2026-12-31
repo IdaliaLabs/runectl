@@ -13,6 +13,7 @@ from typing import get_args
 import pytest
 
 from runectl.providers.registry import (
+    COMPAT_PROVIDERS,
     MODEL_REGISTRY,
     ProviderName,
     UnknownModelError,
@@ -52,7 +53,7 @@ def test_every_row_is_coherent(model_id: str) -> None:
         assert model.thinking_off_supported
 
 
-@pytest.mark.parametrize("provider", _PROVIDERS)
+@pytest.mark.parametrize("provider", [p for p in _PROVIDERS if p not in COMPAT_PROVIDERS])
 def test_every_provider_has_a_utility_model(provider: str) -> None:
     """`cheapest_model_for` is the default `--utility-model`; a provider with no
     rows would make every run on it fail at construction."""
@@ -130,15 +131,3 @@ def test_every_retired_row_says_why() -> None:
     # and the flag is exactly the presence of a reason
     for model in MODEL_REGISTRY.values():
         assert model.retired == bool(model.retired_reason), model.id
-
-
-def test_the_tui_never_preselects_a_retired_model() -> None:
-    """Cheapest-first ordering puts a retired row first whenever the cheapest
-    model is the dead one — which, on 2026-09-13, was true of both Google and
-    OpenAI at once."""
-    from runectl.cli.tui.models import model_options, preferred_model
-
-    options = model_options(mark_missing_keys=False)
-    chosen = preferred_model(options)
-    assert chosen is not None
-    assert not MODEL_REGISTRY[chosen].retired

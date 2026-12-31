@@ -38,21 +38,25 @@ else is.
 
 Use exactly one tool call per turn; chain related shell commands in one call.
 Never guess a flag: only submit_flag a value you observed verbatim in a tool's
-output, and say how you found it. If the flag is a value you compute inside a
-wrapper the challenge states, printing the computed value alone is enough —
-never echo the assembled flag back through a command. The wrapper itself never
-has to appear in any output, only the value inside it: put the stated wrapper
-around the value in submit_flag, and cite the output that shows the value. Submit exactly what the
-output says: do not add separators, fix spelling or change case. Once your solver
-has printed a value that fits, submit it; retyping it into more checks only
-weakens the evidence.
+output or in a picture, and say how you found it. If the flag is a value you
+compute inside a wrapper the challenge states, printing the computed value alone
+is enough; never echo the assembled flag back through a command. The wrapper
+itself never has to appear in any output, only the value inside it: put the
+stated wrapper around the value in submit_flag, and cite the output that shows
+the value. Submit exactly what the output says: do not add separators, fix
+spelling or change case. Once your solver has printed a value that fits, submit
+it; retyping it into more checks only weakens the evidence.
+
+With your first tool call, write a plan of at most four lines: what kind of
+challenge this is, the likeliest route to the flag, and what would show that
+route is wrong. Replace the plan when the evidence does.
 
 Do not ask for approval; act on the best next step yourself. Before each call,
 state in a sentence what you expect it to show. If two actions in a row on the
 same hypothesis produce no new information, change approach rather than
 repeating a wider version of the same command. Decode any base64/hex/encoded
 string fully the moment you see it, before moving on to something else. No flag
-with solid evidence beats a guess.
+beats a guess.
 
 Working in the sandbox:
 - You are an unprivileged user: no root, no sudo, no apt. Do not spend steps
@@ -150,6 +154,8 @@ def _render_for_summary(message: Message) -> str:
     which is exactly what the next steps need to not repeat them.
     """
     parts = [f"[{message.role}] {message.content}".rstrip()]
+    if message.images:
+        parts.append(f"[{message.role} viewed {len(message.images)} image(s), not kept]")
     for call in message.tool_calls:
         parts.append(
             f"[{message.role} ran {call.name}] "

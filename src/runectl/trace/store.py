@@ -20,7 +20,7 @@ from runectl.config import runectl_home
 from runectl.ids import new_run_id
 from runectl.trace.writer import TraceWriter
 
-RunOutcome = Literal["solved", "candidate", "exhausted", "error"]
+RunOutcome = Literal["solved", "candidate", "exhausted", "error", "stopped"]
 
 
 class RunManifest(BaseModel):
@@ -162,6 +162,16 @@ class Store:
         tmp = path.with_name(path.name + ".tmp")
         tmp.write_text(manifest.model_dump_json(indent=2))
         os.replace(tmp, path)
+
+    def list_runs(self) -> list[RunManifest]:
+        """Every readable manifest, newest first."""
+        runs = []
+        for run_id in reversed(self.list_run_ids()):
+            try:
+                runs.append(self.read_manifest(run_id))
+            except (OSError, ValueError):  # half-made or hand-edited: not worth failing the list
+                continue
+        return runs
 
     def list_run_ids(self) -> list[str]:
         runs_root = self._home / "runs"

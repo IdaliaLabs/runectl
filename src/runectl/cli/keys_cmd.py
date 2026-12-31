@@ -9,7 +9,7 @@ import typer
 
 from runectl.errors import ProviderError, UsageError
 from runectl.providers.key_check import check_key
-from runectl.providers.keys import list_keys, remove_key, resolve_key, set_key
+from runectl.providers.keys import KEY_PROVIDERS, list_keys, remove_key, resolve_key, set_key
 from runectl.providers.registry import ProviderName
 
 app = typer.Typer(add_completion=False, help="Manage provider API keys.")
@@ -17,23 +17,25 @@ app = typer.Typer(add_completion=False, help="Manage provider API keys.")
 _PROVIDERS = get_args(ProviderName)
 
 
-def _validate_provider(provider: str) -> ProviderName:
-    if provider not in _PROVIDERS:
-        raise typer.BadParameter(f"provider must be one of {_PROVIDERS}")
+def _validate_provider(provider: str, allowed: tuple[str, ...] = KEY_PROVIDERS) -> ProviderName:
+    if provider not in allowed:
+        raise typer.BadParameter(f"provider must be one of {allowed}")
     return cast(ProviderName, provider)
 
 
 @app.command("set")
 def set_cmd(provider: str, api_key: str | None = typer.Argument(None)) -> None:
-    """Store a provider key. Omit the key argument to read it from stdin, so it
-    never appears on the command line (`ps`, shell history)."""
+    """Store a provider key. Omit the key argument to be prompted with hidden input,
+    or pipe it on stdin, so it never appears on the command line (`ps`, shell history)."""
+    name = _validate_provider(provider)
     if api_key is None:
         if sys.stdin.isatty():
-            raise typer.BadParameter("provide the key as an argument or pipe it on stdin")
-        api_key = sys.stdin.read().strip()
+            api_key = str(typer.prompt(f"{name} API key", hide_input=True)).strip()
+        else:
+            api_key = sys.stdin.read().strip()
     if not api_key:
         raise typer.BadParameter("empty API key")
-    set_key(_validate_provider(provider), api_key)
+    set_key(name, api_key)
     typer.echo(f"stored key for {provider}")
 
 
@@ -55,9 +57,10 @@ def check_cmd(provider: str | None = typer.Argument(None)) -> None:
     request. Exit 0 all valid, 6 any rejected (or a named provider has no key),
     5 none rejected but any unreachable."""
     if provider is not None:
-        targets: tuple[ProviderName, ...] = (_validate_provider(provider),)
+        # "local" has no key, but checking it confirms the server answers.
+        targets: tuple[ProviderName, ...] = (_validate_provider(provider, _PROVIDERS),)
     else:
-        targets = tuple(cast(ProviderName, p) for p in _PROVIDERS)
+        targets = tuple(cast(ProviderName, p) for p in KEY_PROVIDERS)
     rejected = unreachable = False
     for name in targets:
         try:

@@ -20,6 +20,7 @@ from runectl.config import DEFAULT_RETRY_ATTEMPTS
 from runectl.errors import ProviderError, UsageError
 from runectl.providers.cost import CostLedger
 from runectl.providers.registry import ModelInfo, ThinkingLevel, resolve_thinking_level
+from runectl.tools.results import ImagePart
 from runectl.tools.schema import ToolSchema
 
 # Ceiling on a provider-stated retry delay, in seconds.
@@ -78,6 +79,7 @@ class Message(BaseModel):
     # text and tool_use). Never inspected or modified by core code — only the
     # adapter that produced them knows their shape.
     thinking_blocks: tuple[dict[str, Any], ...] = ()
+    images: tuple[ImagePart, ...] = ()  # set when role == "tool" and the result carries a picture
 
 
 class Completion(BaseModel):

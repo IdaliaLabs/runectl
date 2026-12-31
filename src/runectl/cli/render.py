@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import shutil
 import sys
+from collections.abc import Callable
 
 from runectl.trace.events import (
     BudgetExhausted,
@@ -26,6 +27,7 @@ from runectl.trace.events import (
     FlagDecision,
     FlagRederived,
     FlagReviewed,
+    ImageReread,
     LlmResponse,
     LlmThinking,
     RunFinished,
@@ -41,7 +43,7 @@ def render_ndjson(event: Event) -> None:
     print(event.model_dump_json(), file=sys.stdout, flush=True)
 
 
-def _width() -> int:
+def width() -> int:
     # Fall back to a sane fixed width when stderr is redirected to a file.
     return max(60, min(shutil.get_terminal_size((100, 24)).columns, 140))
 
@@ -126,6 +128,10 @@ def event_line(payload: EventPayload, width: int) -> str | None:
             mark = "no match"
         command = _flat(payload.command, width - 26)
         return f"{payload.step:>3} ⟲ re-derive seq {payload.source_seq} [{mark}]  {command}"
+    if isinstance(payload, ImageReread):
+        return f"{payload.step:>3} ⟲ second reading of the picture at seq {payload.source_seq}: " + _flat(
+            payload.text, width - 50
+        )
     if isinstance(payload, FlagDecision):
         mark = {"finalized": "✓", "pending": "…", "rejected": "✗"}.get(payload.decision, "?")
         reason = _flat(payload.reason, width - 8)
@@ -147,7 +153,14 @@ def event_line(payload: EventPayload, width: int) -> str | None:
     return None
 
 
-def render_human(event: Event) -> None:
-    line = event_line(event.payload(), _width())
-    if line is not None:
-        print(line, file=sys.stderr, flush=True)
+def human_renderer(*, labelled: bool = False) -> Callable[[Event], None]:
+    """Prints one line per event to stderr; `labelled` prefixes each with its attempt number."""
+    labels: dict[str, str] = {}
+
+    def render(event: Event) -> None:
+        label = f"{labels.setdefault(event.run_id, str(len(labels) + 1)):>2} | " if labelled else ""
+        line = event_line(event.payload(), width() - len(label))
+        if line is not None:
+            print("\n".join(label + part for part in line.split("\n")), file=sys.stderr, flush=True)
+
+    return render

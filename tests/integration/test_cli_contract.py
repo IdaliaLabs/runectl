@@ -36,16 +36,16 @@ def _run(args: list[str], env: dict[str, str]) -> subprocess.CompletedProcess[st
 # -- Criterion 1: exit codes -------------------------------------------------
 
 
-def test_run_without_model_exits_usage_error_not_candidate(cli_env: dict[str, str]) -> None:
-    """`run` with no `--model` is a usage error (6), not a `candidate` outcome (2)."""
-    result = _run(["run", "--name", "x", "--category", "misc"], cli_env)
+def test_solve_with_nothing_to_solve_is_a_usage_error(cli_env: dict[str, str]) -> None:
+    """A bad command line exits 6; click's own 2 would read as "flag held"."""
+    result = _run(["solve", "--attempts", "zero"], cli_env)
     assert result.returncode == 6, (result.returncode, result.stdout, result.stderr)
 
 
-def test_run_with_unknown_model_exits_usage_error(cli_env: dict[str, str]) -> None:
+def test_solve_with_unknown_model_exits_usage_error(cli_env: dict[str, str]) -> None:
     """An unresolvable `--model` value is a usage error (6)."""
     result = _run(
-        ["run", "--model", "no-such-model", "--name", "x", "--category", "misc"], cli_env
+        ["solve", "x y", "--model", "no-such-model"], cli_env
     )
     assert result.returncode == 6, (result.returncode, result.stdout, result.stderr)
 
@@ -58,7 +58,7 @@ def test_models_list_exits_zero(cli_env: dict[str, str]) -> None:
 
 def test_runs_list_exits_zero(cli_env: dict[str, str]) -> None:
     """`runs list` is a legitimate empty state before any run exists (D3) — exit 0."""
-    result = _run(["runs", "list"], cli_env)
+    result = _run(["runs"], cli_env)
     assert result.returncode == 0, (result.returncode, result.stdout, result.stderr)
 
 

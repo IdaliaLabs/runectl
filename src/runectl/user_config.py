@@ -109,8 +109,8 @@ def _validate_config_key(section: str, key: str, value: str) -> None:
                     raise ValueError
             except ValueError as exc:
                 raise UsageError("run.max_cost must be a non-negative number") from exc
-        if key not in ("approval", "max_cost"):
-            raise UsageError(f"unknown config key run.{key} (known: approval, max_cost)")
+        if key not in ("approval", "max_cost", "model"):
+            raise UsageError(f"unknown config key run.{key} (known: approval, max_cost, model)")
     elif section in providers:
         if key == "thinking" and value not in THINKING_LEVELS:
             raise UsageError(f"{section}.thinking must be one of {', '.join(THINKING_LEVELS)}")
@@ -183,6 +183,11 @@ def default_thinking(provider: ProviderName) -> ThinkingLevel:
 # provider: a spend ceiling and an approval policy are properties of how you
 # want runs to behave, not of who serves the model.
 _RUN_SECTION = "run"
+
+
+def default_run_model() -> str | None:
+    """The model to use when --model is not given, whatever its provider."""
+    return get(_RUN_SECTION, "model")
 
 
 def default_approval() -> ApprovalPolicy | None:

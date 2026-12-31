@@ -9,10 +9,14 @@ pydantic/mypy error, not something that can slip into the trace as a bare dict.
 
 from __future__ import annotations
 
+import base64
+import contextlib
 from pathlib import Path
 from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, field_serializer, field_validator
+
+from runectl.tools.results import ImagePart
 
 
 class EventPayload(BaseModel):
@@ -148,6 +152,23 @@ class ToolResultEvent(EventPayload):
     exit_code: int | None = None
     duration_s: float
     truncated: bool
+    image: ImagePart | None = None
+
+    # Hex on disk: the writer's key redaction can match inside base64 and corrupt it.
+    @field_serializer("image")
+    def _image_to_hex(self, image: ImagePart | None) -> dict[str, str] | None:
+        if image is None:
+            return None
+        return {"media_type": image.media_type, "data": base64.b64decode(image.data).hex()}
+
+    @field_validator("image", mode="before")
+    @classmethod
+    def _image_from_hex(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            # An unresolved artifact note is not hex; it is kept as it is.
+            with contextlib.suppress(ValueError):
+                return {**value, "data": base64.b64encode(bytes.fromhex(value["data"])).decode()}
+        return value
 
 
 class ProgressScored(EventPayload):
@@ -242,6 +263,16 @@ class FlagRederived(EventPayload):
     errored: bool = False
 
 
+class ImageReread(EventPayload):
+    """A second model call read a picture on its own, to check a flag seen in it."""
+
+    event_type: ClassVar[str] = "image.reread"
+
+    step: int
+    source_seq: int
+    text: str
+
+
 class FlagDecision(EventPayload):
     event_type: ClassVar[str] = "flag.decision"
 
@@ -249,6 +280,8 @@ class FlagDecision(EventPayload):
     flag: str
     decision: Literal["finalized", "pending", "rejected"]
     reason: str
+    # Who decided: the judge, or whoever checked the flag after it (an operator, a scoreboard).
+    by: str = "judge"
 
 
 class CostUpdated(EventPayload):
@@ -293,7 +326,7 @@ class ErrorEvent(EventPayload):
 class RunFinished(EventPayload):
     event_type: ClassVar[str] = "run.finished"
 
-    outcome: Literal["solved", "candidate", "exhausted", "error"]
+    outcome: Literal["solved", "candidate", "exhausted", "error", "stopped"]
     flag: str | None = None
     steps_used: int
     progress_steps: int
@@ -304,6 +337,7 @@ class RunFinished(EventPayload):
 
 
 _ALL_PAYLOADS: tuple[type[EventPayload], ...] = (
+    ImageReread,
     RunStarted,
     ChallengeLoaded,
     TriageResult,

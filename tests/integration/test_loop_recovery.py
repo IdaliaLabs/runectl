@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 from runectl.categories.loader import load as load_category
-from runectl.cli.run_cmd import challenge_from_file, needs_network
+from runectl.challenges import challenge_from_file, needs_network
 from runectl.errors import UsageError
 from runectl.flags.judge import FlagJudge, ToolObservation
 from runectl.loop.runner import Runner, RunOutcome

@@ -1,11 +1,11 @@
-"""The five tools, defined once; wire formats are derived per provider (D7).
+"""The six tools, defined once; wire formats are derived per provider (D7).
 
 Carried from the predecessor tool's proven minimal surface:
 ``run_command`` is the workhorse, ``run_gdb`` is batch-only so it can never
 hang the loop, ``write_file`` + ``run_command`` is the
-exploit-script pattern, ``search_flag`` and ``submit_flag`` close the loop. A
-sixth tool is added only if a category demonstrably can't be served by shell
-(D7) — argued in `docs/ARCHITECTURE.md` first, not added quietly here.
+exploit-script pattern, ``search_flag`` and ``submit_flag`` close the loop.
+``view_image`` exists because the shell cannot show the model a picture. Another
+tool is added only if a category demonstrably can't be served by shell (D7).
 """
 
 from __future__ import annotations
@@ -77,6 +77,29 @@ TOOLS: tuple[ToolSchema, ...] = (
                 "reasoning": {"type": "string", "description": "What this file does and why"},
             },
             "required": ["filename", "content"],
+        },
+    ),
+    ToolSchema(
+        name="view_image",
+        description=(
+            "Look at a picture file in /ctf/. Use it when the answer may be visible rather than "
+            "in the bytes: screenshots, photos, QR codes, spectrograms, extracted stego layers, "
+            "rendered pages or plots. Large images are downscaled, so pass region to read small "
+            "details at full resolution."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "Image path relative to /ctf/, e.g. out/layer.png. No path traversal.",
+                },
+                "region": {
+                    "type": "string",
+                    "description": "Optional crop as x,y,w,h in pixels of the original image",
+                },
+            },
+            "required": ["path"],
         },
     ),
     ToolSchema(

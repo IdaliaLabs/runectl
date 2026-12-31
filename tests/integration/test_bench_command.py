@@ -15,7 +15,7 @@ from typer.testing import CliRunner
 
 from runectl.cli import bench_cmd
 from runectl.cli.app import app
-from runectl.cli.run_cmd import RunResult
+from runectl.engine import RunResult
 from runectl.loop.runner import RunOutcome
 
 runner = CliRunner()
@@ -31,7 +31,7 @@ EXPECTED = {
 def _fake_runs(behavior: dict[str, tuple[str, str | None, float]]):
     """Replace the real executor with one that returns scripted outcomes."""
 
-    def fake(challenge, request, store=None):  # type: ignore[no-untyped-def]
+    def fake(challenge, request, store=None, on_event=None):  # type: ignore[no-untyped-def]
         outcome, flag, cost = behavior.get(challenge.name, ("exhausted", None, 0.01))
         return RunResult(
             run_id=f"fake-{challenge.name}",
@@ -111,7 +111,7 @@ def test_an_invalid_key_aborts_the_whole_suite_cleanly(monkeypatch: pytest.Monke
 
     calls = {"n": 0}
 
-    def boom(challenge, request, store=None):  # type: ignore[no-untyped-def]
+    def boom(challenge, request, store=None, on_event=None):  # type: ignore[no-untyped-def]
         calls["n"] += 1
         raise UsageError("Anthropic rejected the API credentials. Try `runectl keys set anthropic`.")
 

@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from runectl.cli.run_cmd import resolve_approval, resolve_max_cost
+from runectl.cli.solve_cmd import resolve_approval, resolve_max_cost
 from runectl.config import DEFAULT_MAX_COST_USD, RUNECTL_CONFIG_ENV
 from runectl.errors import UsageError
 from runectl.user_config import default_approval, default_max_cost

@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 from runectl.categories.loader import load as load_category
-from runectl.cli.run_cmd import resolve_max_cost
+from runectl.cli.solve_cmd import resolve_max_cost
 from runectl.errors import ProviderError, SandboxError, UsageError
 from runectl.loop.runner import Runner
 from runectl.loop.state import Challenge

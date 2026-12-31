@@ -12,14 +12,16 @@ back to the model as feedback.
 from __future__ import annotations
 
 import json
+import threading
 import time
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from typing import Literal
 
 from runectl.categories.schema import Category
 from runectl.config import DEFAULT_MAX_COST_USD
 from runectl.errors import ProviderError, RunectlError, SandboxError, UsageError
-from runectl.flags.judge import ApprovalPolicy, FlagJudge, ToolObservation
+from runectl.flags.judge import ApprovalPolicy, FlagJudge, ToolObservation, parse_seq
 from runectl.loop import nudges
 from runectl.loop.context import ContextBuilder, build_system_prompt
 from runectl.loop.state import Challenge, RunState
@@ -30,6 +32,7 @@ from runectl.providers.cost import CostLedger
 from runectl.providers.registry import ModelInfo, ThinkingLevel, resolve_thinking_level
 from runectl.sandbox.base import SERVICE_HOST, Sandbox
 from runectl.tools.dispatch import ToolDispatcher
+from runectl.tools.results import ImagePart
 from runectl.tools.schema import TOOLS
 from runectl.trace.events import (
     BudgetBlocked,
@@ -40,6 +43,7 @@ from runectl.trace.events import (
     FlagCandidate,
     FlagDecision,
     FlagRederived,
+    ImageReread,
     LlmRequest,
     LlmResponse,
     LlmThinking,
@@ -110,8 +114,36 @@ def _combined_output(result: object) -> str:
     return "\n".join(parts)
 
 
-Outcome = Literal["solved", "candidate", "exhausted", "error"]
+Outcome = Literal["solved", "candidate", "exhausted", "error", "stopped"]
 Decision = Literal["finalized", "pending", "rejected"]
+
+
+# Asked about every flag the judge finalizes or holds. Returns (correct, who says so),
+# or None to leave the judge's decision as it is.
+Verify = Callable[[str, str, str], tuple[bool, str] | None]
+
+
+class StopSignal:
+    """Ends runs from another thread: a flag to poll, and callbacks to cut work short."""
+
+    def __init__(self) -> None:
+        self._event = threading.Event()
+        self._callbacks: list[Callable[[], None]] = []
+        self._lock = threading.Lock()
+
+    def is_set(self) -> bool:
+        return self._event.is_set()
+
+    def on_stop(self, callback: Callable[[], None]) -> None:
+        with self._lock:
+            self._callbacks.append(callback)
+
+    def trigger(self) -> None:
+        with self._lock:
+            self._event.set()
+            callbacks, self._callbacks = self._callbacks, []
+        for callback in callbacks:
+            callback()
 
 
 def _error_kind(exc: RunectlError) -> str:
@@ -159,7 +191,12 @@ class Runner:
         ledger: CostLedger | None = None,
         context: ContextBuilder | None = None,
         thinking: ThinkingLevel = "off",
+        verify: Verify | None = None,
+        stop: StopSignal | None = None,
     ) -> None:
+        self._verify = verify
+        self._stop = stop
+        self._known_wrong: dict[str, str] = {}
         self._provider = provider
         self._sandbox = sandbox
         self._writer = writer
@@ -174,7 +211,8 @@ class Runner:
         # moment cumulative spend crosses it.
         self._max_cost_usd = max_cost_usd
         self._triage_override = triage_override
-        self._dispatcher = ToolDispatcher(sandbox)
+        self._dispatcher = ToolDispatcher(sandbox, supports_images=model.supports_images)
+        self._pictures: dict[int, ImagePart] = {}  # by observation seq
         # D15: the false-flag subsystem. It gets the sandbox (to re-derive a
         # cited command), the description (to spot a lure the author pasted in)
         # and the flag format — and returns verdicts the loop applies (D6).
@@ -240,6 +278,8 @@ class Runner:
         try:
             return self._execute(state, started)
         except RunectlError as exc:
+            if self._stopped():
+                return self._finish(started, outcome="stopped", exit_code=130)
             self._writer.emit(
                 ErrorEvent(
                     step=state.step or None, kind=_error_kind(exc),
@@ -248,10 +288,15 @@ class Runner:
             )
             return self._finish(started, outcome="error", exit_code=exc.exit_code)
         except Exception as exc:  # last resort: an unexpected error is still a finished run
+            if self._stopped():
+                return self._finish(started, outcome="stopped", exit_code=130)
             self._writer.emit(
                 ErrorEvent(step=state.step or None, kind="internal", message=repr(exc), recoverable=False)
             )
             return self._finish(started, outcome="error", exit_code=1)
+
+    def _stopped(self) -> bool:
+        return self._stop is not None and self._stop.is_set()
 
     def _execute(self, state: RunState, started: float) -> RunOutcome:
         if state.challenge.files:
@@ -281,12 +326,14 @@ class Runner:
             if service
             else ""
         )
+        notes = f"NOTES FROM THE OPERATOR:\n{state.challenge.notes}\n\n" if state.challenge.notes else ""
         initial_content = (
             f"CHALLENGE: {state.challenge.name}\n"
             f"CATEGORY: {state.challenge.category}\n"
             f"{flag_format}"
             f"{target}"
             f"DESCRIPTION:\n{state.challenge.description}\n\n"
+            f"{notes}"
             f"TRIAGE FINDINGS:\n{initial_lines}"
         )
         state.history.append(Message(role="user", content=initial_content))
@@ -296,6 +343,9 @@ class Runner:
         silent_replies = 0
 
         for step in range(1, state.max_steps + 1):
+            if self._stopped():
+                outcome, exit_code = "stopped", 130
+                break
             # D19: stop before the next paid call once cumulative spend (main loop
             # *and* utility summarizer) has crossed the ceiling. Checked at the top
             # of the iteration, before `state.step` advances, so the previous
@@ -505,11 +555,13 @@ class Runner:
                 ToolResultEvent(
                     step=step, tool=primary.name, ok=result.ok, kind=result.kind,
                     stdout=result.stdout, stderr=result.stderr, exit_code=result.exit_code,
-                    duration_s=result.duration_s, truncated=result.truncated,
+                    duration_s=result.duration_s, truncated=result.truncated, image=result.image,
                 )
             )
             combined_output = _combined_output(result)
             observation_seq = self._writer.seq
+            if result.image is not None:
+                self._pictures[observation_seq] = result.image
             state.tool_observations.append(
                 ToolObservation(
                     seq=observation_seq,
@@ -540,6 +592,7 @@ class Runner:
                     tool_call_id=primary.id,
                     tool_name=primary.name,
                     content=f"[observation seq={observation_seq}]\n{rendered}",
+                    images=(result.image,) if result.image else (),
                 )
             )
 
@@ -587,7 +640,16 @@ class Runner:
         flag = str(call.arguments.get("flag", "")).strip()
         how_found = str(call.arguments.get("how_found", ""))
         provenance = str(call.arguments.get("provenance", ""))
+        if flag in self._known_wrong:
+            state.history.append(
+                Message(
+                    role="tool", tool_call_id=call.id, tool_name=call.name,
+                    content=f"rejected: {self._known_wrong[flag]}",
+                )
+            )
+            return "rejected"
         fallback_seq = self._writer.seq + 1
+        self._read_again(step, parse_seq(provenance), state)
         verdict = self._judge.judge(
             flag=flag,
             history=state.tool_observations,
@@ -630,10 +692,56 @@ class Runner:
                 )
             )
             return "rejected"
+        final: Decision = verdict.decision
+        answer = self._verify(flag, verdict.decision, verdict.reason) if self._verify else None
+        if answer is not None:
+            correct, by = answer
+            final = "finalized" if correct else "rejected"
+            reason = f"{by} says it is {'correct' if correct else 'wrong'}"
+            self._writer.emit(FlagDecision(step=step, flag=flag, decision=final, reason=reason, by=by))
+            if not correct:
+                self._known_wrong[flag] = (
+                    f"{reason}. Something in the derivation is off: re-check it against the "
+                    "challenge, then keep solving."
+                )
+                state.history.append(
+                    Message(
+                        role="tool", tool_call_id=call.id, tool_name=call.name,
+                        content=f"rejected: {self._known_wrong[flag]}",
+                    )
+                )
+                return "rejected"
         # Both `finalized` and `pending` record the flag: a pending candidate is
         # the run's answer, it just is not one the tool will claim unattended.
         state.flag = flag
-        return verdict.decision
+        return final
+
+    def _read_again(self, step: int, seq: int | None, state: RunState) -> None:
+        """Have a flag seen in a picture read a second time by a call that knows nothing else.
+
+        A picture leaves no text for the judge to find, and the model that wants the flag
+        accepted is not a witness for what it saw.
+        """
+        picture = self._pictures.pop(seq, None) if seq is not None else None
+        if picture is None or seq is None:
+            return
+        completion = complete_with_retry(
+            self._provider,
+            state.model,
+            self._ledger,
+            system="Copy out the text in the picture exactly as written. Reply with that text only.",
+            messages=[Message(role="user", content="The picture:", images=(picture,))],
+            tools=(),
+            max_tokens=2_000,
+            thinking=resolve_thinking_level(state.model, "off")[0],
+        )
+        state.cost_usd = self._ledger.total_usd
+        text = completion.text.strip()
+        self._writer.emit(ImageReread(step=step, source_seq=seq, text=text))
+        state.tool_observations = [
+            replace(obs, image_text=f"{text}\n{''.join(text.split())}") if obs.seq == seq else obs
+            for obs in state.tool_observations
+        ]
 
     def _finish(self, started: float, *, outcome: Outcome, exit_code: int) -> RunOutcome:
         state = self.state

@@ -11,12 +11,11 @@ from pathlib import Path
 import pytest
 
 from runectl.bench.suite import SuiteError, load_suite
-from runectl.cli.run_cmd import challenge_from_file
+from runectl.challenges import challenge_from_file
 from runectl.errors import ProviderError, UsageError
 from runectl.providers.replay import ReplayProvider
 from runectl.sandbox.replay import exec_results_from_trace
 from runectl.trace.events import ToolCall, ToolResultEvent
-from runectl.trace.index import IndexDB
 from runectl.trace.reader import TraceReader
 from runectl.trace.store import Store
 from runectl.trace.writer import TraceWriter
@@ -44,10 +43,10 @@ def test_torn_multibyte_utf8_tail_is_skipped_without_raising(tmp_path: Path) -> 
     assert events[0].type == "tool.call"
 
 
-# -- Criterion 3: atomic manifest / tolerant index ---------------------------
+# -- Criterion 3: atomic manifest / tolerant listing ---------------------------
 
 
-def test_index_rebuild_skips_a_corrupt_manifest_but_indexes_the_good_run(
+def test_a_corrupt_manifest_does_not_hide_the_other_runs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("RUNECTL_HOME", str(tmp_path))
@@ -65,13 +64,7 @@ def test_index_rebuild_skips_a_corrupt_manifest_but_indexes_the_good_run(
     # Corrupt one run's manifest in place.
     store.manifest_path(run_ids[0]).write_bytes(b"not json at all")
 
-    index = IndexDB(tmp_path / "index.db")
-    count = index.rebuild(store)
-
-    assert count >= 1  # the good run, not 0 — a corrupt sibling does not blank the index
-    indexed_ids = {row["run_id"] for row in index.list_runs()}
-    assert run_ids[1] in indexed_ids
-    assert run_ids[0] not in indexed_ids
+    assert [m.run_id for m in store.list_runs()] == [run_ids[1]]
 
 
 # -- Criterion 4: ReplayProvider raises ProviderError, not KeyError ----------

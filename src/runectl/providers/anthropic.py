@@ -56,13 +56,25 @@ _TRANSIENT_ERRORS: tuple[type[Exception], ...] = (
 )
 
 
+def _with_images(message: Message) -> str | list[dict[str, Any]]:
+    if not message.images:
+        return message.content
+    return [
+        {"type": "text", "text": message.content},
+        *(
+            {"type": "image", "source": {"type": "base64", "media_type": i.media_type, "data": i.data}}
+            for i in message.images
+        ),
+    ]
+
+
 def _to_anthropic_messages(messages: Sequence[Message]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for message in messages:
         if message.role == "system":
             continue  # system is a separate top-level param
         if message.role == "user":
-            out.append({"role": "user", "content": message.content})
+            out.append({"role": "user", "content": _with_images(message)})
         elif message.role == "assistant":
             # Skip a wholly empty assistant turn (no text, no tool call, no
             # thinking): it serializes to content:[] which the API 400s. The
@@ -89,7 +101,7 @@ def _to_anthropic_messages(messages: Sequence[Message]) -> list[dict[str, Any]]:
                         {
                             "type": "tool_result",
                             "tool_use_id": message.tool_call_id,
-                            "content": message.content,
+                            "content": _with_images(message),
                         }
                     ],
                 }

@@ -9,7 +9,7 @@ from typer.testing import CliRunner
 
 from runectl.categories.loader import load as load_category
 from runectl.cli.app import app
-from runectl.cli.run_cmd import finish
+from runectl.engine import finish
 from runectl.loop.runner import Runner
 from runectl.loop.state import Challenge
 from runectl.providers.base import Completion, ToolCallRequest, Usage

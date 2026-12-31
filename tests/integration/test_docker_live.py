@@ -12,7 +12,7 @@ from pathlib import Path
 import docker
 import pytest
 
-from runectl.cli.run_cmd import challenge_from_file
+from runectl.challenges import challenge_from_file
 from runectl.errors import SandboxError
 from runectl.sandbox.base import ServiceSpec, sandbox_session
 from runectl.sandbox.docker import DockerSandbox

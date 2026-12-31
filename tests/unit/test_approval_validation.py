@@ -21,7 +21,7 @@ from typer.testing import CliRunner
 
 from runectl.cli import bench_cmd
 from runectl.cli.app import app
-from runectl.cli.run_cmd import parse_approval
+from runectl.cli.solve_cmd import parse_approval
 from runectl.errors import UsageError
 from runectl.flags.judge import APPROVAL_POLICIES
 

@@ -58,7 +58,10 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-ProviderName = Literal["anthropic", "openai", "google"]
+ProviderName = Literal["anthropic", "openai", "google", "local", "openrouter"]
+
+# OpenAI-compatible endpoints: any model id under the prefix is accepted, with no registry row.
+COMPAT_PROVIDERS: tuple[ProviderName, ...] = ("local", "openrouter")
 
 # The one CLI-facing thinking vocabulary, shared across all three providers
 # (D20). "off" means no thinking requested at all. Ordered low to high so a
@@ -86,6 +89,9 @@ class ModelInfo(BaseModel):
     supports_prompt_cache: bool
     price_in: float  # USD per 1M input tokens
     price_out: float  # USD per 1M output tokens
+    # False when the prices above are placeholders, so a $0 cost is not a real figure.
+    price_known: bool = True
+    supports_images: bool = True
 
     # D18 amendment 2026-09-11 — what one cached input token costs as a
     # fraction of `price_in`. Per-model because OpenAI's older families differ.
@@ -550,10 +556,21 @@ class UnknownModelError(Exception):
 def resolve(model_id: str) -> ModelInfo:
     info = MODEL_REGISTRY.get(model_id)
     if info is None:
+        prefix, _, name = model_id.partition("/")
+        for provider in COMPAT_PROVIDERS:
+            if prefix == provider and name:
+                return ModelInfo(
+                    id=model_id,
+                    provider=provider,
+                    context_window=0,  # unknown
+                    supports_prompt_cache=False,
+                    price_in=0.0,
+                    price_out=0.0,
+                    price_known=provider == "local",
+                )
         raise UnknownModelError(
-            f"unknown model {model_id!r} — not in the model registry "
-            "(providers/registry.py). D5: providers are never inferred from a "
-            "string prefix, so an unlisted model id is a hard error, not a guess."
+            f"unknown model {model_id!r}: not in the model registry. Only local/<model> and "
+            "openrouter/<vendor>/<model> are accepted without a registry row."
         )
     return info
 

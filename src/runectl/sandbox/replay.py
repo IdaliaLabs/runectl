@@ -16,12 +16,13 @@ from pathlib import Path
 from runectl.config import SANDBOX_WORKDIR
 from runectl.errors import SandboxError
 from runectl.sandbox.base import ExecResult
+from runectl.tools.dispatch import image_exec_output
 from runectl.trace.events import FlagRederived, ToolResultEvent
 from runectl.trace.reader import TraceReader
 
 # Tools whose dispatch handler routes through Sandbox.exec (D7). write_file and
 # submit_flag never touch exec(), so they're excluded here.
-_EXEC_BACKED_TOOLS = frozenset({"run_command", "run_gdb", "search_flag"})
+_EXEC_BACKED_TOOLS = frozenset({"run_command", "run_gdb", "view_image", "search_flag"})
 
 
 def exec_results_from_trace(trace_path: Path, artifacts_dir: Path) -> list[ExecResult]:
@@ -50,7 +51,11 @@ def exec_results_from_trace(trace_path: Path, artifacts_dir: Path) -> list[ExecR
             results.append(
                 ExecResult(
                     ok=payload.ok,
-                    stdout=payload.stdout,
+                    stdout=(
+                        image_exec_output(payload.stdout, payload.image)
+                        if payload.image
+                        else payload.stdout
+                    ),
                     stderr=payload.stderr,
                     exit_code=payload.exit_code,
                     duration_s=payload.duration_s,

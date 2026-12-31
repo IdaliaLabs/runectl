@@ -1,125 +1,152 @@
-"""`runectl runs` — discover, inspect, and attach to runs (Phase 3).
-
-Read-only, on purpose: there is no `runs rm`. Deleting a run's directory
-deletes the record, and the record is the whole point of D3 — this command
-family only ever reads `Store`/`IndexDB`, never writes.
-
-`runs list`/`show` read the derived SQLite index and the authoritative
-manifest respectively (D3: the index is never authoritative, so a stale or
-missing index.db only means an empty `runs list` — `runectl index rebuild`
-regenerates it from what's actually on disk). `runs ps`/`attach` are the
-multi-instance visibility this family exists for: containers are named
-`runectl-<run_id>` specifically so a human can find and attach to one
-(D2's amendment), and this just does the `docker ps`/`docker exec` lookup for
-you instead of asking you to remember the name.
-"""
+"""Looking at runs: `runs`, `show`, `attach`, `approve`."""
 
 from __future__ import annotations
 
 import json
 import subprocess
+import time
 
-import docker
-import docker.errors
 import typer
 
+from runectl.cli.render import event_line, width
 from runectl.config import CONTAINER_NAME_PREFIX
-from runectl.trace.index import IndexDB
-from runectl.trace.store import Store
-
-app = typer.Typer(add_completion=False, help="List, inspect, and attach to runs.")
-
-
-@app.command("list")
-def runs_list(
-    limit: int = typer.Option(20, "--limit", help="Most recent N runs"),
-    category: str | None = typer.Option(None, "--category"),
-    outcome: str | None = typer.Option(None, "--outcome"),
-    output_json: bool = typer.Option(False, "--json"),
-) -> None:
-    """Most recent runs first. Empty output (not an error) if the index is empty or stale —
-    run `runectl index rebuild` if a run you know exists doesn't show up."""
-    store = Store()
-    rows = IndexDB(store.home / "index.db").list_runs()
-    if category:
-        rows = [r for r in rows if r.get("category") == category]
-    if outcome:
-        rows = [r for r in rows if r.get("outcome") == outcome]
-    rows = rows[:limit]
-
-    if output_json:
-        for row in rows:
-            typer.echo(json.dumps(row))
-        return
-    for row in rows:
-        cost = row.get("cost_usd") or 0.0
-        typer.echo(
-            f"{row['run_id']}\t{row.get('outcome') or 'running'}\t{row['category']}\t"
-            f"{row['model']}\t${cost:.4f}\t{row.get('steps_used') or 0} steps"
-        )
+from runectl.trace.events import Event, FlagCandidate, FlagDecision
+from runectl.trace.reader import load_run
+from runectl.trace.store import RunManifest, Store
+from runectl.trace.writer import TraceWriter
 
 
-@app.command("show")
-def runs_show(
-    run_id: str,
-    output_json: bool = typer.Option(False, "--json"),
-) -> None:
+def _load(run_id: str) -> tuple[Store, RunManifest, list[Event]]:
     store = Store()
     try:
-        manifest = store.read_manifest(run_id)
+        manifest, events = load_run(run_id, store=store)
     except FileNotFoundError as exc:
         typer.echo(f"no such run: {run_id}", err=True)
         raise typer.Exit(code=6) from exc
-
-    if output_json:
-        typer.echo(manifest.model_dump_json())
-        return
-
-    typer.echo(f"{manifest.run_id}  {manifest.challenge_name} [{manifest.category}]")
-    typer.echo(f"  model: {manifest.model} ({manifest.provider})")
-    typer.echo(f"  thinking: {manifest.thinking_level}")
-    typer.echo(f"  outcome: {manifest.outcome or 'running'}  exit_code={manifest.exit_code}")
-    typer.echo(f"  flag: {manifest.flag or '-'}")
-    ratio = (manifest.progress_steps / manifest.steps_used * 100) if manifest.steps_used else 0.0
-    typer.echo(
-        f"  steps: {manifest.steps_used} ({manifest.progress_steps} with progress, {ratio:.0f}%) "
-        f"· {manifest.blocked_steps} blocked"
-    )
-    typer.echo(f"  cost: ${manifest.cost_usd:.4f}")
-    if manifest.approved_at:
-        typer.echo("  approved by a human (runectl flag approve)")
+    return store, manifest, list(events)
 
 
-@app.command("ps")
-def runs_ps() -> None:
-    """Live `runectl-<run_id>` containers — the multi-instance visibility (D2's amendment)."""
-    try:
-        client = docker.from_env()
-        containers = client.containers.list(filters={"name": CONTAINER_NAME_PREFIX})
-    except docker.errors.DockerException as exc:
-        typer.echo(f"could not reach the Docker daemon: {exc}", err=True)
-        raise typer.Exit(code=4) from exc
-
-    if not containers:
-        typer.echo("no live runectl containers")
-        return
-    for container in containers:
-        name = container.name or ""
-        run_id = name.removeprefix(CONTAINER_NAME_PREFIX)
-        typer.echo(f"{run_id}\t{container.status}\t{name}")
-
-
-@app.command("attach")
-def runs_attach(
-    run_id: str,
-    exec_now: bool = typer.Option(
-        False, "--exec", help="Run the docker exec command directly instead of only printing it"
+def runs_command(
+    limit: int = typer.Option(20, "--limit", "-l", help="How many, newest first"),
+    category: str | None = typer.Option(None, "--category", "-c"),
+    outcome: str | None = typer.Option(
+        None, "--outcome", help="solved, candidate, exhausted, error, stopped or running"
     ),
+    json_output: bool = typer.Option(False, "--json", help="One JSON object per line"),
 ) -> None:
-    """Prints (or runs) the same attach command `runectl run` shows on start."""
-    command = ["docker", "exec", "-it", f"{CONTAINER_NAME_PREFIX}{run_id}", "bash"]
-    if not exec_now:
-        typer.echo(" ".join(command))
+    """List runs, newest first."""
+    shown = [
+        m
+        for m in Store().list_runs()
+        if (category is None or m.category == category)
+        and (outcome is None or (m.outcome or "running") == outcome)
+    ][:limit]
+    for m in shown:
+        if json_output:
+            typer.echo(m.model_dump_json(exclude={"config_snapshot"}))
+            continue
+        typer.echo(
+            f"{m.run_id}  {m.outcome or 'running':<9}  {m.category:<9}  {m.challenge_name[:28]:<28}  "
+            f"{m.model[:24]:<24}  {m.steps_used:>3} steps  ${m.cost_usd:.4f}  {m.flag or ''}".rstrip()
+        )
+    if not shown and not json_output:
+        typer.echo("no runs yet: try `runectl solve`", err=True)
+
+
+def show_command(
+    run_id: str,
+    json_output: bool = typer.Option(False, "--json", help="The raw events, one per line"),
+) -> None:
+    """Show what a run did, step by step."""
+    _, manifest, events = _load(run_id)
+    if json_output:
+        for event in events:
+            typer.echo(event.model_dump_json())
         return
-    result = subprocess.run(command, check=False)
-    raise typer.Exit(code=result.returncode)
+    started = time.strftime("%Y-%m-%d %H:%M", time.localtime(manifest.started_at))
+    typer.echo(f"{manifest.run_id}  {started}  {manifest.outcome or 'running'}")
+    for event in events:
+        line = event_line(event.payload(), width())
+        if line is not None:
+            typer.echo(line)
+
+
+def attach_command(run_id: str) -> None:
+    """Open a shell in a live run's sandbox."""
+    command = ["docker", "exec", "-it", f"{CONTAINER_NAME_PREFIX}{run_id}", "bash"]
+    raise typer.Exit(code=subprocess.run(command, check=False).returncode)
+
+
+def pending_candidates(events: list[Event]) -> dict[str, tuple[FlagCandidate | None, FlagDecision]]:
+    """Flags whose last recorded decision is `pending`, with how each was found."""
+    candidates: dict[str, FlagCandidate] = {}
+    decisions: dict[str, FlagDecision] = {}
+    for event in events:
+        payload = event.payload()
+        if isinstance(payload, FlagCandidate):
+            candidates[payload.flag] = payload
+        elif isinstance(payload, FlagDecision):
+            decisions[payload.flag] = payload
+    return {
+        flag: (candidates.get(flag), decision)
+        for flag, decision in decisions.items()
+        if decision.decision == "pending"
+    }
+
+
+def approve_flag(store: Store, run_id: str, events: list[Event], flag: str) -> None:
+    """Append the approval to the finished trace and update the manifest."""
+    _, held = pending_candidates(events)[flag]
+    writer = TraceWriter(
+        store.trace_path(run_id), run_id, store.artifacts_dir(run_id), start_seq=events[-1].seq
+    )
+    try:
+        writer.emit(
+            FlagDecision(
+                step=held.step, flag=flag, decision="finalized", reason="approved by the operator",
+                by="the operator",
+            )
+        )
+    finally:
+        writer.close()
+    store.approve_flag(run_id, flag=flag)
+
+
+def approve_command(
+    run_id: str,
+    flag: str | None = typer.Option(None, "--flag", help="Which one, if the run held several"),
+    list_only: bool = typer.Option(False, "--list", help="Show held flags as JSON lines and stop"),
+) -> None:
+    """Accept a flag the judge held."""
+    store, manifest, events = _load(run_id)
+    held = pending_candidates(events)
+    if list_only:
+        for name, (candidate, decision) in held.items():
+            typer.echo(
+                json.dumps(
+                    {
+                        "flag": name,
+                        "how_found": candidate.how_found if candidate else "",
+                        "provenance_seq": candidate.provenance_seq if candidate else 0,
+                        "held_because": decision.reason,
+                    }
+                )
+            )
+        raise typer.Exit(code=0 if held else 3)
+    if manifest.finished_at is None:
+        typer.echo(f"run {run_id} is still going; approve it once it has finished", err=True)
+        raise typer.Exit(code=6)
+    if not held:
+        typer.echo(f"run {run_id} holds no flag", err=True)
+        raise typer.Exit(code=6)
+    if flag is None and len(held) > 1:
+        typer.echo("this run holds several flags; name one with --flag:", err=True)
+        for name in held:
+            typer.echo(f"  {name}", err=True)
+        raise typer.Exit(code=6)
+    chosen = flag or next(iter(held))
+    if chosen not in held:
+        typer.echo(f"run {run_id} holds no flag {chosen!r}", err=True)
+        raise typer.Exit(code=6)
+    approve_flag(store, run_id, events, chosen)
+    typer.echo(chosen)

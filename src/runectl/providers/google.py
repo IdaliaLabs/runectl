@@ -111,7 +111,13 @@ def _to_google_contents(messages: Sequence[Message]) -> list[types.Content]:
         if message.role == "system":
             continue
         if message.role == "user":
-            out.append(types.Content(role="user", parts=[types.Part(text=message.content)]))
+            pictures = [
+                types.Part.from_bytes(data=base64.b64decode(i.data), mime_type=i.media_type)
+                for i in message.images
+            ]
+            out.append(
+                types.Content(role="user", parts=[types.Part(text=message.content), *pictures])
+            )
         elif message.role == "assistant":
             # Skip a wholly empty assistant turn — parts=[] is a 400.
             if not message.content and not message.tool_calls and not message.thinking_blocks:
@@ -149,6 +155,13 @@ def _to_google_contents(messages: Sequence[Message]) -> list[types.Content]:
                                 id=message.tool_call_id,
                                 name=message.tool_name or "",
                                 response={"output": message.content},
+                                parts=[
+                                    types.FunctionResponsePart.from_bytes(
+                                        data=base64.b64decode(i.data), mime_type=i.media_type
+                                    )
+                                    for i in message.images
+                                ]
+                                or None,
                             )
                         )
                     ],

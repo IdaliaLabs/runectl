@@ -24,7 +24,10 @@ _ENV_VAR: dict[str, str] = {
     "anthropic": "ANTHROPIC_API_KEY",
     "openai": "OPENAI_API_KEY",
     "google": "GOOGLE_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
 }
+# Providers that take a key; "local" needs none.
+KEY_PROVIDERS = tuple(_ENV_VAR)
 # Alternative env var names honored on lookup. Google's own SDK and docs use
 # GEMINI_API_KEY interchangeably, so a user who set that would otherwise be told
 # no key was found.
@@ -67,6 +70,8 @@ def _try_keyring_get(provider: str) -> str | None:
 def resolve_key(provider: ProviderName, *, cli_flag: str | None = None) -> str:
     if cli_flag:
         return cli_flag
+    if provider == "local":
+        return "local"  # the SDK requires a non-empty string; the server ignores it
     env_value = os.environ.get(_ENV_VAR[provider])
     if not env_value:
         for alt in _ENV_VAR_ALT.get(provider, ()):

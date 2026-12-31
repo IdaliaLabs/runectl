@@ -154,7 +154,7 @@ def test_a_doubted_flag_is_held_then_approved(runectl_home: Path) -> None:
 
     env = {**os.environ, "RUNECTL_HOME": str(runectl_home)}
     listed = subprocess.run(
-        [sys.executable, "-m", "runectl", "flag", "list", run_id],
+        [sys.executable, "-m", "runectl", "approve", run_id, "--list"],
         capture_output=True, text=True, env=env,
     )
     assert listed.returncode == 0, listed.stderr
@@ -166,7 +166,7 @@ def test_a_doubted_flag_is_held_then_approved(runectl_home: Path) -> None:
     assert "did not produce the flag again" in held[0]["held_because"]
 
     approved = subprocess.run(
-        [sys.executable, "-m", "runectl", "flag", "approve", run_id],
+        [sys.executable, "-m", "runectl", "approve", run_id],
         capture_output=True, text=True, env=env,
     )
     assert approved.returncode == 0, approved.stderr
@@ -188,8 +188,8 @@ def test_a_doubted_flag_is_held_then_approved(runectl_home: Path) -> None:
 
     # Approving twice is not a way to invent a second solve.
     again = subprocess.run(
-        [sys.executable, "-m", "runectl", "flag", "approve", run_id],
+        [sys.executable, "-m", "runectl", "approve", run_id],
         capture_output=True, text=True, env=env,
     )
     assert again.returncode == 6
-    assert "no pending flag candidates" in again.stderr
+    assert "holds no flag" in again.stderr

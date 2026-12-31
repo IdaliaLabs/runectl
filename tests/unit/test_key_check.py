@@ -175,7 +175,12 @@ def test_cli_all_valid_skips_unset(monkeypatch: pytest.MonkeyPatch) -> None:
     _patch_cli(monkeypatch, {"openai": SECRET}, {"openai": "valid"})
     code, out = _run([])
     assert code == 0
-    assert out.splitlines() == ["anthropic: not set", "openai: valid", "google: not set"]
+    assert out.splitlines() == [
+        "anthropic: not set",
+        "openai: valid",
+        "google: not set",
+        "openrouter: not set",
+    ]
     assert SECRET not in out
 
 

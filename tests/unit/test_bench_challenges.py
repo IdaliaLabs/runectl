@@ -9,7 +9,7 @@ import pytest
 
 from runectl.bench.suite import BenchCase, load_suite
 from runectl.categories.loader import load as load_category
-from runectl.cli.run_cmd import challenge_from_file
+from runectl.challenges import challenge_from_file
 
 SUITE = Path(__file__).resolve().parents[2] / "bench" / "practice"
 CASES = load_suite(SUITE)

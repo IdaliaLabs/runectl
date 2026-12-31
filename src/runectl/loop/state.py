@@ -31,6 +31,8 @@ class Challenge(BaseModel):
     files: tuple[Path, ...] = ()
     flag_format: str | None = None
     service: ServiceSpec | None = None
+    # A hint, or what an earlier run established. Shown to the model as the operator's words.
+    notes: str = ""
 
 
 @dataclass

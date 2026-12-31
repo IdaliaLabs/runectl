@@ -178,7 +178,7 @@ def test_walking_skeleton_solves_end_to_end_and_replays(runectl_home: Path) -> N
     env = {**os.environ, "RUNECTL_HOME": str(runectl_home)}
 
     trace_show = subprocess.run(
-        [sys.executable, "-m", "runectl", "trace", "show", run_id, "--format", "jsonl"],
+        [sys.executable, "-m", "runectl", "show", run_id, "--json"],
         capture_output=True,
         text=True,
         env=env,

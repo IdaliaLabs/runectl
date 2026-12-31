@@ -26,14 +26,10 @@ from runectl.bench.suite import (
     render_report,
     score,
 )
-from runectl.cli.run_cmd import (
-    RunRequest,
-    challenge_from_file,
-    execute_run,
-    parse_thinking,
-    resolve_approval,
-    resolve_max_cost,
-)
+from runectl.challenges import challenge_from_file
+from runectl.cli.render import human_renderer
+from runectl.cli.solve_cmd import parse_thinking, resolve_approval, resolve_max_cost
+from runectl.engine import RunRequest, execute_run
 from runectl.errors import ProviderError, RunectlError, SandboxError, UsageError
 
 app = typer.Typer(
@@ -119,14 +115,10 @@ def bench_run(
                 else resolved_max_cost
             ),
             record=record,
-            # Per-run events render human to stderr; only the bench report reaches
-            # stdout, so `--output json` is a single parseable object, not a JSON
-            # report trailing every run's NDJSON stream.
-            output="human",
             thinking=resolved_thinking,
         )
         try:
-            result = execute_run(challenge, request)
+            result = execute_run(challenge, request, on_event=human_renderer())
         except UsageError as exc:
             # A usage/config error (an invalid API key, an unknown model) is not
             # challenge-specific — it will fail every run in the suite identically.

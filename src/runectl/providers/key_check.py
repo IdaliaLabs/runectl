@@ -59,21 +59,31 @@ def _check_anthropic(api_key: str) -> KeyCheck:
     return _valid("anthropic")
 
 
-def _check_openai(api_key: str) -> KeyCheck:
+def _check_openai(api_key: str, provider: ProviderName = "openai") -> KeyCheck:
     import openai
 
-    client = openai.OpenAI(api_key=api_key, timeout=TIMEOUT_SECONDS, max_retries=0)
+    from runectl.providers.compat import base_url
+
+    client = openai.OpenAI(
+        api_key=api_key,
+        base_url=None if provider == "openai" else base_url(provider),
+        timeout=TIMEOUT_SECONDS,
+        max_retries=0,
+    )
     try:
-        client.models.list()
+        if provider == "openrouter":
+            client.get("/key", cast_to=object)  # its model list is public and proves nothing
+        else:
+            client.models.list()
     except (openai.AuthenticationError, openai.PermissionDeniedError):
-        return _rejected("openai", "authentication failed")
+        return _rejected(provider, "authentication failed")
     except openai.APITimeoutError:
-        return _unreachable("openai", "timeout")
+        return _unreachable(provider, "timeout")
     except openai.APIConnectionError:
-        return _unreachable("openai", "connection error")
+        return _unreachable(provider, "connection error")
     except openai.APIStatusError as exc:
-        return _unreachable("openai", f"HTTP {exc.status_code}")
-    return _valid("openai")
+        return _unreachable(provider, f"HTTP {exc.status_code}")
+    return _valid(provider)
 
 
 def _check_google(api_key: str) -> KeyCheck:
@@ -110,8 +120,8 @@ def check_key(provider: ProviderName, api_key: str) -> KeyCheck:
     try:
         if provider == "anthropic":
             return _check_anthropic(api_key)
-        if provider == "openai":
-            return _check_openai(api_key)
+        if provider != "google":
+            return _check_openai(api_key, provider)
         return _check_google(api_key)
     except Exception as exc:  # noqa: BLE001 - last resort; message is scrubbed of the key
         return _unreachable(provider, _scrub(type(exc).__name__, api_key))

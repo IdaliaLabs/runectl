@@ -10,8 +10,9 @@ from __future__ import annotations
 
 import typer
 
+from runectl.providers.compat import base_url
 from runectl.providers.keys import list_keys
-from runectl.providers.registry import MODEL_REGISTRY
+from runectl.providers.registry import MODEL_REGISTRY, ProviderName
 from runectl.user_config import default_model
 
 app = typer.Typer(add_completion=False, help="List registered models, key presence, and thinking support.")
@@ -41,3 +42,12 @@ def models_list() -> None:
             f"{model.id}\tprovider={model.provider}\tkey={has_key}\tthinking={thinking}\t"
             f"ctx={model.context_window}\t${model.price_in:.2f}/${model.price_out:.2f} per 1M{marker}"
         )
+    openrouter_key = "yes" if keys_present.get("openrouter") else "no"
+    compat: tuple[tuple[ProviderName, str, str], ...] = (
+        ("local", "local/<model>", f"key=not needed\t$0.00\turl={base_url('local')}"),
+        ("openrouter", "openrouter/<vendor>/<model>", f"key={openrouter_key}\tprice unknown"),
+    )
+    for provider, pattern, detail in compat:
+        configured = default_model(provider)
+        marker = f" [configured default: {configured}]" if configured else ""
+        typer.echo(f"{pattern}\tprovider={provider}\t{detail}{marker}")

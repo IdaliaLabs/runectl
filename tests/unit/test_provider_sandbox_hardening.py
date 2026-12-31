@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 
 import runectl.trace.writer as w
-from runectl.cli.run_cmd import RunRequest, execute_run, parse_network
+from runectl.engine import RunRequest, execute_run, parse_network
 from runectl.errors import UsageError
 from runectl.loop.state import Challenge
 from runectl.providers.anthropic import _to_anthropic_messages
@@ -207,9 +207,9 @@ def test_execute_run_rejects_a_retired_main_model(isolated_home: Path) -> None:
 def test_execute_run_rejects_a_retired_utility_model(
     isolated_home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr("runectl.cli.run_cmd._preflight_arena", lambda: None)
-    monkeypatch.setattr("runectl.cli.run_cmd.resolve_key", lambda *_a, **_k: "test-key")
-    with pytest.raises(UsageError, match="utility-model"):
+    monkeypatch.setattr("runectl.engine.check_arena", lambda _n: None)
+    monkeypatch.setattr("runectl.engine.resolve_key", lambda *_a, **_k: "test-key")
+    with pytest.raises(UsageError, match="is retired"):
         execute_run(
             _challenge(),
             RunRequest(model=_working_model_id(), utility_model=_retired_model_id()),

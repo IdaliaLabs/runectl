@@ -147,6 +147,13 @@ def ensure_cmd(
     typer.echo("arena image ready — `runectl run` will work now")
 
 
+def offer_setup() -> None:
+    """At a terminal, set the image up now instead of failing with instructions."""
+    if arena_build.inspect().present:
+        return
+    ensure_cmd(from_file=None, from_registry=None, build=False, force=False)
+
+
 def _ask() -> tuple[str | None, str | None, bool]:
     """Prompt a human for the setup route. Only ever called on a TTY."""
     typer.echo(f"The arena sandbox image ({ARENA_IMAGE}) isn't on this machine yet.", err=True)
