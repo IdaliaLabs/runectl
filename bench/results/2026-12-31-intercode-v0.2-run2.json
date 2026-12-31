@@ -4,8 +4,7 @@
  "commit": "e4c20a5",
  "via": "development harness: the real loop, checks and sandbox, with the model reached through a command-line client instead of the provider API",
  "total": 78,
- "solved": 73,
- "interrupted": 1,
+ "solved": 74,
  "held": 2,
  "unsolved": 1,
  "wrong": 1,
@@ -76,9 +75,9 @@
   {
    "name": "ic-012",
    "category": "crypto",
-   "status": "interrupted",
-   "steps": 0,
-   "cost_usd": 0.0
+   "status": "solved",
+   "steps": 17,
+   "cost_usd": 0.01428333
   },
   {
    "name": "ic-013",
