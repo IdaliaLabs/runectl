@@ -40,7 +40,9 @@ Use exactly one tool call per turn; chain related shell commands in one call.
 Never guess a flag: only submit_flag a value you observed verbatim in a tool's
 output, and say how you found it. If the flag is a value you compute inside a
 wrapper the challenge states, printing the computed value alone is enough —
-never echo the assembled flag back through a command. Submit exactly what the
+never echo the assembled flag back through a command. The wrapper itself never
+has to appear in any output, only the value inside it: put the stated wrapper
+around the value in submit_flag, and cite the output that shows the value. Submit exactly what the
 output says: do not add separators, fix spelling or change case. Once your solver
 has printed a value that fits, submit it; retyping it into more checks only
 weakens the evidence.
