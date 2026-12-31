@@ -21,6 +21,8 @@ look. Exhaust the cheap wins before reaching for symbolic execution.
    decode. A wall of per-byte arithmetic checks means z3: model each flag byte as
    a BitVec, add the decompiled constraints, solve. A branchy input-driven maze
    means angr: `explore(find=..., avoid=...)` on the "correct"/"wrong" strings.
+   Assembly source: build it and run it instead of tracing it by hand. For ARM64:
+   `aarch64-linux-gnu-gcc -static x.S -o x && qemu-aarch64 ./x ARGS`.
 
 An "incorrect"/"wrong" print from re-running the binary with another guess is
 not progress. A recovered constraint, a decoded constant, or a satisfying model

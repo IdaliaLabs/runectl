@@ -47,7 +47,7 @@ def _suite_path(name: str) -> Path:
 def bench_fetch(
     name: str = typer.Argument("intercode", help="Which public suite: intercode"),
 ) -> None:
-    """Download a public benchmark: InterCode-CTF, 79 offline picoCTF tasks (about 100 MB)."""
+    """Download a public benchmark: InterCode-CTF, 78 offline picoCTF tasks (about 100 MB)."""
     if name != "intercode":
         typer.echo(f"unknown suite {name!r}; available: intercode", err=True)
         raise typer.Exit(code=6)

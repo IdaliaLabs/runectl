@@ -225,7 +225,19 @@ class FlagJudge:
         )
         checks.append(Check("decoy", not decoy.is_decoy, decoy.reason))
         if decoy.is_decoy:
-            return self._rejected(source.seq, f"looks planted: {decoy.reason}", checks)
+            if flag in self._description or f"decoy {flag}" not in self._questioned:
+                self._questioned.add(f"decoy {flag}")
+                detail = (
+                    f"looks planted: {decoy.reason}. Look for another flag. If this one still "
+                    "stands after that, submit it again and it is held for the operator"
+                )
+                return self._rejected(source.seq, detail, checks)
+            return JudgeVerdict(
+                decision="pending",
+                provenance_seq=source.seq,
+                reason=f"held for approval: {decoy.reason}",
+                checks=tuple(checks),
+            )
 
         # Gating checks never reject; they decide whether a candidate can be finalized without a human.
         corroboration = self._corroboration(flag, history)

@@ -11,9 +11,11 @@ from dataclasses import dataclass
 
 from runectl.flags.plausibility import flag_core
 
-# Alphanumeric lookarounds instead of `\b`, so `decoy_flag.txt` matches and `fakeroot` does not.
+# Lookarounds instead of `\b`, so that `decoy_flag.txt` matches and `fakeroot` does not.
+# `frame_dummy` is a symbol in every gcc binary.
 _DECOY_PATH = re.compile(
-    r"(?i)(?<![a-z0-9])(?:decoy|fake|honey(?:pot)?|not_?the_?flag|dummy|bait|red_?herring)(?![a-z0-9])"
+    r"(?i)(?<![a-z0-9])(?:decoy|fake|honey(?:pot)?|not_?the_?flag|(?<!frame_)dummy|bait|"
+    r"red_?herring)(?![a-z0-9])"
 )
 _DECOY_TEXT = re.compile(
     r"(?i)(?<![a-z])(nice try|this is not the flag|not the real flag|keep looking|"

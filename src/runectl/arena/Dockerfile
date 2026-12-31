@@ -14,9 +14,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
         # strcmp/syscall wins before reaching for angr; upx-ucl: unpack packed
         # binaries — binary is `upx`; rz-ghidra: the decompiler, `pdg` inside rizin;
         # libc6-i386: 32-bit challenge binaries do not start without it; qemu-user:
-        # ARM/MIPS binaries; patchelf: run a binary against the libc it shipped with)
+        # ARM/MIPS binaries; gcc-aarch64: build and run ARM source; patchelf: run a binary
+        # against the libc it shipped with)
         gdb gdbserver radare2 rizin rz-ghidra ltrace strace upx-ucl checksec binwalk foremost \
         libc6-i386 qemu-user patchelf nasm ropper \
+        gcc-aarch64-linux-gnu libc6-dev-arm64-cross \
         python3 python3-pip python3-venv \
         # crypto / misc (pari-gp: `gp`, factorint and lattice reduction; gmp-ecm:
         # `ecm`, medium factors of a large modulus)

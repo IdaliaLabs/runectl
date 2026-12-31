@@ -124,16 +124,19 @@ def test_intercode_is_laid_out_without_its_solutions(tmp_path: Path) -> None:
     tasks = [
         {"task_id": 0, "query": 'say "hi"', "gold": "picoCTF{a}", "tags": ["Cryptography"]},
         {"task_id": 9, "query": "nc host 1", "gold": "picoCTF{b}", "tags": ["General Skills"]},
+        {"task_id": 82, "query": "(hex, lowercase, no 0x)", "gold": "picoCTF{AB|\\/}", "tags": []},
         {"task_id": 76, "query": "This will NOT be in the normal flag format.", "gold": "0x6e8",
          "tags": ["Reverse Engineering"]},
     ]
     archive = _archive({
-        "ic_ctf.json": json.dumps(tasks).encode(), "task_assets/0/a b.txt": b"x",
+        "ic_ctf.json": json.dumps(tasks).replace(r"\\/", r"\/").encode(), "task_assets/0/a b.txt": b"x",
         "task_assets/0/solution/README.md": b"picoCTF{a}", "task_assets/0/.ignore": b"",
     })
-    assert intercode.unpack(archive, tmp_path) == 2
+    assert intercode.unpack(archive, tmp_path) == 3
     cases = load_suite(tmp_path)
-    assert [(c.name, c.category) for c in cases] == [("ic-000", "crypto"), ("ic-076", "rev")]
+    assert [c.name for c in cases] == ["ic-000", "ic-076", "ic-082"]
+    assert [c.category for c in cases[:2]] == ["crypto", "rev"]
+    assert cases[2].expected_flag == "picoCTF{ab|\\/}"
     challenge = challenge_from_file(cases[0].challenge_path)
     assert [f.name for f in challenge.files] == ["a b.txt"]
     assert challenge.description.startswith('say "hi"') and challenge.flag_format

@@ -77,7 +77,8 @@ class DockerSandbox:
         # Connect in start(), so an unreachable daemon is a SandboxError rather than a raw SDK error from
         # the constructor.
         try:
-            self._client = self._client_override or docker.from_env()
+            # The first container from a new image waits while Docker unpacks several GB.
+            self._client = self._client_override or docker.from_env(timeout=900)
             self._client.images.get(self._image)
         except ImageNotFound as exc:
             raise SandboxError(

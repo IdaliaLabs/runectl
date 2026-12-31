@@ -29,6 +29,7 @@ EXCLUDED: dict[int, str] = {
         "needs a picoCTF server",
     ),
     1: "its disk image is not in the dataset",
+    7: "the program to run is on a picoCTF server",
     59: "needs a whois lookup",
 }
 
@@ -50,7 +51,8 @@ def unpack(archive: bytes, destination: Path) -> int:
                 continue
             path = PurePosixPath(member.name).relative_to(_ROOT)
             if path.name == "ic_ctf.json":
-                tasks = json.load(handle)
+                # One answer has a bare `\/`, which JSON reads as `/`: a backslash was lost.
+                tasks = json.loads(handle.read().replace(rb"\/", rb"\\/"))
             # Only files directly in a task's directory: `solution/` sits one level down.
             elif path.parts[0] == "task_assets" and len(path.parts) == 3 and path.name[0] != ".":
                 assets.setdefault(int(path.parts[1]), {})[path.name] = handle.read()
@@ -85,6 +87,10 @@ def _write_task(directory: Path, task: dict[str, object], files: dict[str, bytes
     (directory / "chal.toml").write_text(
         "".join(f"{key} = {json.dumps(value)}\n" for key, value in fields.items())
     )
+    flag = str(task["gold"])
+    # Three tasks ask for lowercase hex, and the dataset holds the answer in uppercase.
+    if "hex, lowercase" in query:
+        flag = flag.replace(flag[8:-1], flag[8:-1].lower())
     (directory / "expected.json").write_text(
-        json.dumps({"flag": task["gold"], "source": task.get("source", "")}, indent=2) + "\n"
+        json.dumps({"flag": flag, "source": task.get("source", "")}, indent=2) + "\n"
     )

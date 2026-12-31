@@ -319,3 +319,19 @@ def test_a_short_computed_answer_needs_its_own_line_and_its_own_derivation(
         description="The flag format is csictf{...}.", sandbox=_Executor({command: output})
     ).judge(flag="csictf{61}", history=history, fallback_seq=7, provenance="7")
     assert verdict.decision == decision
+
+
+def test_a_compiler_symbol_near_the_flag_is_not_a_decoy() -> None:
+    history = [_observation(7, f"frame_dummy\n{FLAG}\nmain", shell="strings run")]
+    verdict = _judge(sandbox=_Executor({"strings run": FLAG})).judge(
+        flag=FLAG, history=history, fallback_seq=7, provenance="7"
+    )
+    assert verdict.decision == "finalized"
+
+
+def test_a_suspect_flag_submitted_twice_is_held_for_the_operator() -> None:
+    history = [_observation(7, f"this is not the flag, keep looking\n{FLAG}", shell="pdftotext x")]
+    judge = _judge(sandbox=_Executor({"pdftotext x": FLAG}))
+    first = judge.judge(flag=FLAG, history=history, fallback_seq=7, provenance="7")
+    second = judge.judge(flag=FLAG, history=history, fallback_seq=7, provenance="7")
+    assert (first.decision, second.decision) == ("rejected", "pending")
