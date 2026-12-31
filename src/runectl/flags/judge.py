@@ -29,7 +29,7 @@ _FLAG_CORE = re.compile(r"^(?P<prefix>[^{]*)\{(?P<core>.+)\}\Z", re.DOTALL)
 # Shorter payloads would match almost any command text.
 _MIN_CORE_LEN = 4
 
-# A shorter payload counts as seen only when it is a whole line of output.
+# A shorter payload counts as seen only when it stands alone in the output.
 _MIN_PAYLOAD_LEN = 8
 
 _SEQ_IN_TEXT = re.compile(r"\d+")
@@ -341,7 +341,9 @@ class FlagJudge:
             return False
         payload = _payload_of(flag)
         if len(payload) < _MIN_PAYLOAD_LEN:
-            return any(line.strip() == payload for line in text.splitlines())
+            # Alone on its line, or as the value of a label: `decoded: 9fa3`.
+            shown = re.compile(rf"(?:^|[:=])\s*['\"]?{re.escape(payload)}['\"]?\s*$", re.MULTILINE)
+            return shown.search(text) is not None
         return payload in text
 
     def _observes(self, obs: ToolObservation, flag: str) -> bool:
@@ -379,7 +381,7 @@ class FlagJudge:
 
         if not matches:
             if self._payload_is_provenance(flag):
-                alone = " alone on a line" if len(_payload_of(flag)) < _MIN_PAYLOAD_LEN else ""
+                alone = " on a line of its own" if len(_payload_of(flag)) < _MIN_PAYLOAD_LEN else ""
                 return None, (
                     "neither the flag nor the value inside its wrapper appears in any tool output. "
                     f"Compute the whole value from the challenge data in one command, print it{alone}, "

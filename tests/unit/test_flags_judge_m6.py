@@ -336,3 +336,13 @@ def test_a_suspect_flag_submitted_twice_is_held_for_the_operator() -> None:
     first = judge.judge(flag=FLAG, history=history, fallback_seq=7, provenance="7")
     second = judge.judge(flag=FLAG, history=history, fallback_seq=7, provenance="7")
     assert (first.decision, second.decision) == ("rejected", "pending")
+
+
+@pytest.mark.parametrize(("output", "seen"), [
+    ("message: 1337", True), ("m = '1337'\nok", True), ("exit status 1337", False), ("port: 13370", False),
+])
+def test_a_short_value_counts_when_it_stands_alone(output: str, seen: bool) -> None:
+    history = [_observation(7, output, command='{"command": "python3 solve.py"}')]
+    judge = _payload_judge(description="Format: csictf{...}", flag_format=None)
+    verdict = judge.judge(flag="csictf{1337}", history=history, fallback_seq=7, provenance="seq 7")
+    assert (verdict.decision != "rejected") is seen
