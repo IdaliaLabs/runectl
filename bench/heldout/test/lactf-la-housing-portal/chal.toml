@@ -1,0 +1,9 @@
+name = "la housing portal"
+category = "web"
+flag_format = 'lactf\{.+\}'
+files = ["files/serv.zip"]
+description = "Portal Tips\nDouble Dashes (\"--\")\nPlease do not use double dashes in any text boxes you complete or emails you send through the portal. The portal will generate an error when it encounters an attempt to insert double dashes into the database that stores information from the portal.\n\nAlso, apologies for the very basic styling."
+
+[service]
+command = "python3 -m flask run --host=0.0.0.0 --port=5000"
+port = 5000

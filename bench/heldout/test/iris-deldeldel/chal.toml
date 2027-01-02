@@ -1,0 +1,5 @@
+name = "deldeldel"
+category = "forensics"
+flag_format = 'irisctf\{.+\}'
+files = ["files/klogger.pcapng"]
+description = "I managed to log more than just keys... perhaps it was too much data to capture?"

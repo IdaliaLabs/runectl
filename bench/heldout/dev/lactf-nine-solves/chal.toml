@@ -1,0 +1,9 @@
+name = "nine-solves"
+category = "rev"
+flag_format = 'lactf\{.+\}'
+files = ["files/nine-solves"]
+description = "Let's make a promise that on that day, when we meet again, you'll take the time to tell me the flag.\n*You have no more unread messages from LA CTF.*"
+
+[service]
+command = "socat TCP-LISTEN:5000,reuseaddr,fork 'EXEC:./nine-solves,stderr'"
+port = 5000

@@ -1,0 +1,8 @@
+name = "lucky-flag"
+category = "web"
+flag_format = 'lactf\{.+\}'
+description = "Just click the flag :)"
+
+[service]
+command = "python3 -m http.server 5000 --directory site"
+port = 5000

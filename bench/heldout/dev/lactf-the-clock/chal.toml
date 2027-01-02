@@ -1,0 +1,5 @@
+name = "the-clock"
+category = "crypto"
+flag_format = 'lactf\{.+\}'
+files = ["files/chall.py", "files/output.txt"]
+description = "Don't run out of time"

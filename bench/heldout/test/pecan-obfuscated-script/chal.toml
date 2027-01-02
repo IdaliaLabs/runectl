@@ -1,0 +1,5 @@
+name = "obfuscated script"
+category = "forensics"
+flag_format = 'pecan\{.+\}'
+files = ["files/obfuscated.ps1", "files/encrypted_flag.txt"]
+description = "A staff member found two strange files in their Downloads folder: a script and a file they couldn't read. Can you figure out what they are?"

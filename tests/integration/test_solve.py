@@ -152,3 +152,20 @@ def test_a_flag_that_looked_planted_comes_after_an_unconfirmed_solve(monkeypatch
     _script(monkeypatch, decoy, _outcome("solved", "flag{real}"))
     result = solve(CHALLENGE, RunRequest(model=A), attempts=2, agree=2)
     assert (result.outcome, result.flag) == ("candidate", "flag{real}")
+
+
+def test_carried_notes_brief_the_next_attempt(monkeypatch: pytest.MonkeyPatch) -> None:
+    briefs: list[str] = []
+
+    def fake(challenge: Challenge, _request: RunRequest, **_: object) -> RunResult:
+        briefs.append(challenge.notes)
+        return RunResult(f"run-{len(briefs)}", _outcome("exhausted"))
+
+    monkeypatch.setattr(engine, "execute_run", fake)
+    monkeypatch.setattr(engine, "load_run", lambda run_id, **_: (None, iter(())))
+    monkeypatch.setattr(engine, "notes_from", lambda _events, **_: "what ran before")
+    solve(CHALLENGE, RunRequest(model=A), attempts=2, carry_notes=True)
+    assert briefs == ["", "what ran before"]
+
+    with pytest.raises(UsageError, match="one attempt at a time"):
+        solve(CHALLENGE, RunRequest(model=A), attempts=2, agree=2, carry_notes=True)

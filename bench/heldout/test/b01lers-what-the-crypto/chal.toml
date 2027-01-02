@@ -1,0 +1,9 @@
+name = "What the Crypto?"
+category = "web"
+flag_format = 'bctf\{.+\}'
+files = ["files/dist.zip"]
+description = "Your login information is end-to-end encrypted with AES, so it's definitely secure."
+
+[service]
+command = "python3 -c 'from server import app; app.run(\"0.0.0.0\", 5000, threaded=True)'"
+port = 5000

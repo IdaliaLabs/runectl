@@ -1,0 +1,5 @@
+name = "Shift Happens"
+category = "crypto"
+flag_format = 'wctf\{.+\}'
+files = ["files/ciphertext.txt", "files/dist.c"]
+description = "Hardware? F*** it, i'll do it in software. (^-^)"

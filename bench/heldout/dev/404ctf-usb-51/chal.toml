@@ -1,0 +1,5 @@
+name = "USB 51"
+category = "forensics"
+flag_format = '404CTF\{.+\}'
+files = ["files/capture.pcapng"]
+description = "Un document contenant des données sensibles de l'ESA (Agence Spatiale Européenne) semble avoir été exfiltré. Retrouvez le contenu du fichier que l'attaquant a récupéré, ainsi que ce qui pourrait se cacher dans celui-ci..."

@@ -1,0 +1,5 @@
+name = "Keylogger"
+category = "network"
+flag_format = 'pecan\{.+\}'
+files = ["files/captured.pcapng"]
+description = "After sensing that something was not right, Ole reported it to the security team. The team decided to investigate the network and noticed something suspicious."

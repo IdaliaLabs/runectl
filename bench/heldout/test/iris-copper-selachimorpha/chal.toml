@@ -1,0 +1,5 @@
+name = "Copper Selachimorpha"
+category = "network"
+flag_format = 'irisctf\{.+\}'
+files = ["files/copper_selachimorpha.pcap"]
+description = "Joe Schmoe was using his mobile hotspot and downloading some files. Can you intercept his communications?"

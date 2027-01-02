@@ -1,0 +1,5 @@
+name = "OverAndOver"
+category = "crypto"
+flag_format = 'wctf\{.+\}'
+files = ["files/encoded.txt"]
+description = "You found a strange string that seems to be encoded with base64... yet still scrambled after decoding...\n\nHint: Perhaps decoding it once isn't enough?"

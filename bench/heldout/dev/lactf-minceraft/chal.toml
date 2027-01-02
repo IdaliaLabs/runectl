@@ -1,0 +1,9 @@
+name = "minceraft"
+category = "pwn"
+flag_format = 'lactf\{.+\}'
+files = ["files/chall", "files/chall.c", "files/ld-linux-x86-64.so.2", "files/libc.so.6"]
+description = "look mom i made minecraft!"
+
+[service]
+command = "socat TCP-LISTEN:5000,reuseaddr,fork 'EXEC:./ld-linux-x86-64.so.2 --library-path . ./chall,stderr'"
+port = 5000

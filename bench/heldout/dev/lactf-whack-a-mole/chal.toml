@@ -1,0 +1,9 @@
+name = "whack-a-mole"
+category = "web"
+flag_format = 'lactf\{.+\}'
+files = ["files/mole.zip"]
+description = "Whackers!"
+
+[service]
+command = "FLAG=\"$(cat flag.txt)\" python3 -c 'from app import app; app.run(\"0.0.0.0\", 5000, threaded=True)'"
+port = 5000

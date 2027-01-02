@@ -1,0 +1,5 @@
+name = "extended"
+category = "misc"
+flag_format = 'lactf\{.+\}'
+files = ["files/chall.txt", "files/gen.py"]
+description = "What if I took my characters and... extended them?"

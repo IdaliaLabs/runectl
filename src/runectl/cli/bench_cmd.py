@@ -67,7 +67,9 @@ def bench_run(
     suite: str = typer.Option(
         "bench/practice", "--suite", help="A suite directory, or the name of a fetched one"
     ),
-    model: str = typer.Option(..., "--model"),
+    model: list[str] = typer.Option(
+        ..., "--model", help="Repeat to try models in order, cheapest first, until one solves it"
+    ),
     only: list[str] = typer.Option([], "--only", help="Challenge name or directory; repeatable"),
     repeat: int = typer.Option(1, "--repeat", min=1, help="Solve every challenge this many times"),
     parallel: int = typer.Option(1, "--parallel", min=1, help="Challenges to run at once"),
@@ -86,6 +88,9 @@ def bench_run(
     thinking: str = typer.Option("off", "--thinking", help="off|low|medium|high|xhigh|max"),
     utility_model: str | None = typer.Option(None, "--utility-model"),
     api_key: str | None = typer.Option(None, "--api-key"),
+    carry_notes: bool = typer.Option(
+        False, "--carry-notes", help="Tell each attempt what the one before it ran"
+    ),
     record: bool = typer.Option(False, "--record"),
     network: str = typer.Option(
         "none", "--network", help="none or bridge. With bridge, a run can look up a published write-up"
@@ -97,7 +102,7 @@ def bench_run(
     """Solve every challenge in a suite and score it. Exits 1 on any wrong flag."""
     try:
         request = RunRequest(
-            model=model,
+            model=model[0],
             utility_model=utility_model,
             api_key=api_key,
             approval=resolve_approval(approval),
@@ -107,6 +112,8 @@ def bench_run(
             thinking=parse_thinking(thinking),
             network=parse_network(network),
         )
+        if carry_notes and agree > 1:
+            raise UsageError("--carry-notes gives up the independence --agree relies on")
         if agree > attempts:
             raise UsageError(f"--agree {agree} needs at least {agree} --attempts")
         cases = load_suite(_suite_path(suite), only=only)
@@ -121,11 +128,12 @@ def bench_run(
 
     results, stopped_early = _run_all(
         cases, request, repeat=repeat, parallel=parallel, attempts=attempts, agree=agree,
-        max_total_cost=max_total_cost,
+        max_total_cost=max_total_cost, models=tuple(model), carry_notes=carry_notes,
     )
-    report = BenchReport(suite=suite, model=model, results=tuple(results))
+    report = BenchReport(suite=suite, model="+".join(model), results=tuple(results))
     payload = report.as_dict() | {
-        "repeat": repeat, "attempts": attempts, "agree": agree, "network": network
+        "repeat": repeat, "attempts": attempts, "agree": agree, "network": network,
+        "carry_notes": carry_notes,
     }
     if stopped_early:
         payload["stopped_early"] = stopped_early
@@ -145,8 +153,11 @@ def bench_run(
 
 def _run_all(
     cases: list[BenchCase], request: RunRequest, *, repeat: int, parallel: int, attempts: int,
-    agree: int, max_total_cost: float,
+    agree: int, max_total_cost: float, models: tuple[str, ...] = (), carry_notes: bool = False,
 ) -> tuple[list[CaseResult], str]:
+    # Escalation and carried notes need the attempts one after another.
+    sequential = carry_notes or len(models) > 1
+    tries = attempts * max(1, len(models))
     jobs = [(rep, case) for rep in range(1, repeat + 1) for case in cases]
     lock = threading.Condition()
     stop = StopSignal()
@@ -166,7 +177,7 @@ def _run_all(
                 return None
             if max_total_cost > 0:
                 # What runs in flight may still spend counts as spent, until they finish below it.
-                while (left := (max_total_cost - spent - reserved) / attempts) < 0.01 and running:
+                while (left := (max_total_cost - spent - reserved) / tries) < 0.01 and running:
                     if fatal or stop.is_set():
                         return None
                     lock.wait(1)
@@ -174,7 +185,7 @@ def _run_all(
                     skipped += 1
                     return None
                 per_run = min(per_run, left) if per_run > 0 else left
-                reserved += per_run * attempts
+                reserved += per_run * tries
                 running += 1
         started = time.monotonic()
         cost = 0.0
@@ -182,7 +193,8 @@ def _run_all(
             result = solve(
                 challenge_from_file(case.challenge_path),
                 replace(request, max_cost=per_run),
-                attempts=attempts, parallel=attempts, agree=agree, on_event=on_event, stop=mine,
+                models=models, attempts=attempts, parallel=1 if sequential else attempts,
+                agree=agree, carry_notes=carry_notes, on_event=on_event, stop=mine,
             )
             cost = result.cost_usd
             outcomes = [run.outcome for run in result.runs]
@@ -205,7 +217,7 @@ def _run_all(
             with lock:
                 spent += cost
                 if max_total_cost > 0:
-                    reserved -= per_run * attempts
+                    reserved -= per_run * tries
                     running -= 1
                     lock.notify_all()
 
