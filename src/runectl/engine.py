@@ -38,10 +38,12 @@ from runectl.providers.registry import (
 )
 from runectl.providers.registry import resolve as resolve_model
 from runectl.providers.replay import RecordingProvider
+from runectl.resume import notes_from
 from runectl.sandbox import arena_build
 from runectl.sandbox.base import sandbox_session
 from runectl.sandbox.docker import DockerSandbox
 from runectl.trace.events import Event, RunFinished
+from runectl.trace.reader import load_run
 from runectl.trace.store import Store
 from runectl.trace.writer import TraceWriter
 from runectl.user_config import default_model, default_run_model
@@ -329,6 +331,7 @@ def solve(
     attempts: int = 1,
     parallel: int = 1,
     agree: int = 1,
+    carry_notes: bool = False,
     store: Store | None = None,
     on_event: EventSink | None = None,
     notify: Notify | None = None,
@@ -338,13 +341,16 @@ def solve(
     """Make up to `attempts` independent attempts per model; the first good flag ends it.
 
     A flag is good once `agree` attempts have finalized it, or as soon as `verify`
-    confirms it. Attempts share nothing, so agreement between them is evidence.
+    confirms it. Attempts share nothing, so agreement between them is evidence. With
+    `carry_notes` an attempt is told what the previous one ran, which gives that up.
     """
     plan = [m for _ in range(attempts) for m in (models or (request.model,))]
     if agree > len(plan):
         raise UsageError(f"--agree {agree} needs at least {agree} attempts, and there are {len(plan)}")
     for model_id in plan:
         usable_model(model_id)
+    if carry_notes and (parallel > 1 or agree > 1):
+        raise UsageError("carried notes need one attempt at a time and no --agree")
     stop = stop if stop is not None else StopSignal()
     group = request.group or uuid4().hex[:8]
     shared_store = store or Store()
@@ -399,8 +405,13 @@ def solve(
             except queue.Empty:
                 return
             try:
+                briefed = challenge
+                if carry_notes and runs:
+                    _, events = load_run(runs[-1].run_id, store=shared_store)
+                    notes = notes_from(events, earlier=challenge.notes)
+                    briefed = challenge.model_copy(update={"notes": notes})
                 result = execute_run(
-                    challenge,
+                    briefed,
                     replace(request, model=model_id, group=group),
                     store=shared_store,
                     on_event=on_event,
