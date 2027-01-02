@@ -1,0 +1,5 @@
+name = "Violet Torch"
+category = "forensics"
+flag_format = 'csawctf\{.+\}'
+files = ["files/violet_torch_hard.png", "files/CanYouGuessWhatAmI.py"]
+description = "Somewhere inside this torch, Jay Street hackers have hidden their secret. Can you capture the flag by following the (violet) clues?"

@@ -1,0 +1,9 @@
+name = "six seven"
+category = "crypto"
+flag_format = 'lactf\{.+\}'
+files = ["files/chall.py"]
+description = "When bro uses RSA encryption to talk crap behind my back but I lowkenuinely just factor his public key because I know he picked `[67]*` as his primes"
+
+[service]
+command = "socat TCP-LISTEN:5000,reuseaddr,fork 'EXEC:python3 -u chall.py,stderr'"
+port = 5000

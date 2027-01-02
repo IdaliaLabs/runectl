@@ -1,0 +1,5 @@
+name = "the-fish"
+category = "rev"
+flag_format = 'lactf\{.+\}'
+files = ["files/fish.py"]
+description = "The fish asks you for the flag. Unfortunately, it can only describe it to you in its own words."

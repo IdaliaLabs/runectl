@@ -1,0 +1,5 @@
+name = "the-three-sat-problem"
+category = "rev"
+flag_format = 'lactf\{.+\}'
+files = ["files/three_sat_problem"]
+description = "I have this groundbreaking sci-fi novel idea where it's proven that P=NP then suddenly all of cryptography and subsequently all of society collapses- hey wait why are you leaving I haven't finished pitching my idea yet"

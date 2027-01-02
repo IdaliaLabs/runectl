@@ -1,0 +1,9 @@
+name = "p0wn3d_2"
+category = "pwn"
+flag_format = 'wctf\{.+\}'
+files = ["files/chal", "files/main.c"]
+description = "You can scream... Whatever. Can you be precise tho?\n\nHint: Stack layout? I wish I had GDB with me..."
+
+[service]
+command = "socat TCP-LISTEN:5000,reuseaddr,fork 'EXEC:./chal,stderr'"
+port = 5000

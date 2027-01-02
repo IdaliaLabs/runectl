@@ -1,0 +1,5 @@
+name = "Ping"
+category = "network"
+flag_format = 'pecan\{.+\}'
+files = ["files/capture.pcapng"]
+description = "Attackers are getting clever these days, they're finding all sorts of ways to exfiltrate data!\nWhat did they steal this time?"

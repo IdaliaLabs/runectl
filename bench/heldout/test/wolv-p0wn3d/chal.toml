@@ -1,0 +1,9 @@
+name = "p0wn3d"
+category = "pwn"
+flag_format = 'wctf\{.+\}'
+files = ["files/chal", "files/main.c"]
+description = "An introduction to pwn challenges. This is for the babies from last year!\n\nHint: What is a buffer overflow? What is ascii?"
+
+[service]
+command = "socat TCP-LISTEN:5000,reuseaddr,fork 'EXEC:./chal,stderr'"
+port = 5000

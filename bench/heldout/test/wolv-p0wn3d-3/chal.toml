@@ -1,0 +1,9 @@
+name = "p0wn3d_3"
+category = "pwn"
+flag_format = 'wctf\{.+\}'
+files = ["files/chal", "files/main.c"]
+description = "Time for a little bit of control flow redirection\n\nHint: ret2win"
+
+[service]
+command = "socat TCP-LISTEN:5000,reuseaddr,fork 'EXEC:./chal,stderr'"
+port = 5000

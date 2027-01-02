@@ -1,0 +1,5 @@
+name = "what"
+category = "rev"
+flag_format = 'bctf\{.+\}'
+files = ["files/what"]
+description = "im so confused"

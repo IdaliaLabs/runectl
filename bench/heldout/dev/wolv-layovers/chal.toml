@@ -1,0 +1,5 @@
+name = "Layovers"
+category = "misc"
+flag_format = 'wctf\{.+\}'
+files = ["files/flights.txt"]
+description = "I'm planning a trip around the US. How does the route look?\n\nSubmit formatted as wctf{ <flag> } with no spaces."

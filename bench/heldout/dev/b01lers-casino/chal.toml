@@ -1,0 +1,9 @@
+name = "b01lers_casino"
+category = "web"
+flag_format = 'bctf\{.+\}'
+files = ["files/b01lers_casino.zip"]
+description = "Do you know you just need to win 40 times in a row to become the richest person in the world? That's it! Screw real estates, stocks, cryptos, NVIDIA hypes, and behold the truest method of wealth generation! Unbiased, all justice!"
+
+[service]
+command = "python3 -m flask run --host=0.0.0.0 --port=5000"
+port = 5000

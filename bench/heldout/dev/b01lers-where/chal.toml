@@ -1,0 +1,9 @@
+name = "where"
+category = "pwn"
+flag_format = 'bctf\{.+\}'
+files = ["files/where.zip"]
+description = "WHERE should the Little Einsteins go on their next adventure?"
+
+[service]
+command = "socat TCP-LISTEN:5000,reuseaddr,fork 'EXEC:./chal,stderr'"
+port = 5000

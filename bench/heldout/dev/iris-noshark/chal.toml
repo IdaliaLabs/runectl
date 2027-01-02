@@ -1,0 +1,5 @@
+name = "No Shark?"
+category = "network"
+flag_format = 'irisctf\{.+\}'
+files = ["files/noshark.txt"]
+description = "Where's baby shark at?"

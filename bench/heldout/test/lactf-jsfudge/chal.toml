@@ -1,0 +1,9 @@
+name = "jsfudge"
+category = "misc"
+flag_format = 'lactf\{.+\}'
+files = ["files/index.js"]
+description = "JsFudge this JsFudge that, why don't you JsFudge the flag."
+
+[service]
+command = "socat TCP-LISTEN:5000,reuseaddr,fork 'EXEC:node index.js,stderr'"
+port = 5000

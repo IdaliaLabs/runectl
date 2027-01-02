@@ -1,0 +1,9 @@
+name = "Trolley Problem"
+category = "pwn"
+flag_format = 'bctf\{.+\}'
+files = ["files/trolley-problem.zip"]
+description = "The philosophy department is going to have a field day with this one!"
+
+[service]
+command = "socat TCP-LISTEN:5000,reuseaddr,fork 'EXEC:./chall,stderr'"
+port = 5000

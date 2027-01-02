@@ -1,0 +1,9 @@
+name = "segvroad"
+category = "rev"
+flag_format = 'bctf\{.+\}'
+files = ["files/segvroad"]
+description = "Why'd the chicken cross the road?"
+
+[service]
+command = "socat TCP-LISTEN:5000,reuseaddr,fork 'EXEC:./segvroad,stderr'"
+port = 5000

@@ -1,0 +1,5 @@
+name = "skat's Network History"
+category = "network"
+flag_format = 'irisctf\{.+\}'
+files = ["files/capture.cap", "files/sslkeyfile"]
+description = "\"I love cats.\""

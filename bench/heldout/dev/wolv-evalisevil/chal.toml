@@ -1,0 +1,9 @@
+name = "EvalIsEvil"
+category = "misc"
+flag_format = 'wctf\{.+\}'
+files = ["files/chall.py"]
+description = "If eval is so bad, then why is it so easy to use?"
+
+[service]
+command = "socat TCP-LISTEN:5000,reuseaddr,fork 'EXEC:python3 -u chall.py,stderr'"
+port = 5000

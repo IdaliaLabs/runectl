@@ -1,0 +1,8 @@
+name = "terms-and-conditions"
+category = "web"
+flag_format = 'lactf\{.+\}'
+description = "Welcome to LA CTF 2024! All you have to do is accept the terms and conditions and you get a flag!"
+
+[service]
+command = "python3 -m http.server 5000 --directory site"
+port = 5000
